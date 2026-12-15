@@ -2079,3 +2079,40 @@ at least one in-time placebo to have run (equivalently, a pre-period long enough
 for one). It would have turned this item CAN'T TELL; its cost in detections must be
 measured on a fresh sample (new seed), not on this one, which has now been seen.
 
+
+## 2026-12-15 — covariates survive one-pixel-thick DEM windows
+
+**Bug.** `fetch_covariates` failed outright for nl-hansen-036 (39 ha, 51.89 N): the
+control ring's bounding box reaches 52.00028 N, clipping the N52 Copernicus DEM tile
+by about 30 m, so that tile's read window was one row tall (1x640 coarse, 1x853
+native). `np.gradient` raises on an axis under 2 pixels, the exception took the
+whole fetch down, and the run went on with `cov = None`, so donors were not filtered
+by land cover or elevation. The published v3 run shows `landcover: null`. The site
+size was incidental; the trigger is the search area's bbox clipping a tile edge.
+
+**Fix.** A DEM window under 2 pixels along either axis still adds its elevation but
+contributes no slope: its pixels drop out of the slope mean, and a zone with no
+other pixels gets NaN slope. Chosen over re-reading a padded window because:
+- the sliver lies on the outer edge of the search area. The treated polygon is at
+  least `inner_m` inside the ring, and every cell is at least 100 m across against
+  a sliver of at most 2 native pixels, so no zone can lie wholly inside one. For
+  nl-hansen-036 all 401 zones keep a finite slope and elevation;
+- how slope feeds donor choice: the ring path (`donors.select_donors`) uses only
+  land cover and elevation. `_wide_groups` uses slope in its ranking score with
+  `nan_to_num(sl, nan=sl_t)`, so an unknown candidate slope is neutral. A NaN
+  *treated* slope would make every score NaN, but by the point above it cannot come
+  from a sliver;
+- padding would add a network read per sliver and touch the read geometry shared
+  with the S1/S2 reads, for pixels that here belong to no zone.
+
+**Checked.** Covariates from the old and new code are bit-identical (32 arrays:
+6 blind-sample sites from -34.5 to 68.3 latitude, coarse and native reads,
+including nl-hansen-042, whose ring spans two DEM tiles normally). nl-hansen-036
+now gets tree cover (389 of 400 ring cells share the class, coarse read), 770 m,
+slope 7.7 deg coarse / 7.8 deg native.
+`tests/test_app_covariates.py` covers 1xN, Nx1 and a normal window plus a sliver.
+
+**Not re-run.** The published blind v3 result for nl-hansen-036 (NOT REAL) was
+computed without the land-cover filter and stays as published. The only other v3
+item with `landcover: null`, nl-hansen-042, is not this bug: its covariates fetch
+cleanly today, so that null was probably a transient read failure.

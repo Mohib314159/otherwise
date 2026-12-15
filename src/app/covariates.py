@@ -94,6 +94,13 @@ def fetch_covariates(polygons_utm: list, src_epsg: int, year: int, coarse: bool 
             valid &= arr != nodata
         m, nv, _ = zone_means(np.nan_to_num(arr), valid, labels, n)
         elev_sum[:] += np.nan_to_num(m) * nv; elev_n[:] += nv
+        # A window under 2 pixels along either axis has no gradient across it
+        # (np.gradient raises). It happens where the search area's bounding box
+        # clips a neighbouring DEM tile by a sliver (nl-hansen-036: one row of
+        # N52). Keep its elevation and take no slope from it: its pixels drop out
+        # of the slope mean, and a zone with no other pixels gets NaN slope.
+        if min(arr.shape) < 2:
+            return
         # slope from the gradient; pixel size in metres from the geographic transform
         lat = tr.f + tr.e * arr.shape[0] / 2
         dy = abs(tr.e) * 111_320.0
