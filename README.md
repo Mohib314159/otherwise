@@ -26,9 +26,18 @@ areas and fake dates to show how often the method finds effects that are not the
 - Blind validation (247 items drawn by script, seed 20260918, all run): of 130
   real forest-loss and wildfire events, 69 called REAL (53%, 95% CI 45–61%),
   6 missed, 55 can't tell; of 117 no-change controls, 1 false alarm (0.9%, CI
-  0.2–4.7%). Tropical forest is the weak spot (5 of 23 detected, mostly cloud).
-  It covers forest loss and US wildfire only: no floods, construction or UK
-  sites ([`docs/BLIND_VALIDATION.md`](docs/BLIND_VALIDATION.md)).
+  0.2–4.7%); 38 controls can't tell. Tropical forest is the weak spot (5 of 23
+  detected; why is not established). It covers forest loss and US wildfire only:
+  no floods, construction or UK sites
+  ([`docs/BLIND_VALIDATION.md`](docs/BLIND_VALIDATION.md)).
+- **A simple rule does better on that sample.** A same-month before/after
+  threshold detects more events than the full method: 121/130 with 3/117 false
+  alarms using means, or 120/130 with 1/117 using medians (both are shown),
+  against 69/130 with 1/117. Most of the gap is events the full method calls
+  can't tell. The sample has clearings of 20 ha or more, fires, and stable
+  controls, so it does not test what the control areas are for: telling an event apart from a region-wide
+  change ([`docs/BASELINES.md`](docs/BASELINES.md),
+  [`docs/NEXT_EVALUATION.md`](docs/NEXT_EVALUATION.md)).
 - Live runs on the free tier are a "quick check" (coarser controls), not
   equivalent to the showcase runs. On 30 Sep 2026 a 29 ha live run finished
   on the free host in 18 minutes (40-minute limit), after the control scenes
@@ -86,6 +95,7 @@ host, so a batch of N areas takes roughly N live runs back to back.
 pip install -r requirements.txt
 make serve                      # http://127.0.0.1:8000
 python -m pytest -q             # test suite
+make blind-reports              # rebuild docs/BASELINES.md and docs/DATA_QUALITY.md from the saved runs
 python -m scripts.fetch_area --bbox=-1.290,52.905,-1.282,52.911 --start 2021-01-01 --end 2023-12-31
 python -m scripts.run_sites     # recompute the showcase / known-answer sites
 python -m scripts.power         # land detection-power table on cached real data
