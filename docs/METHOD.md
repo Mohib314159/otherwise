@@ -286,9 +286,11 @@ Every item was run, full profile, nothing dropped. 95% Wilson intervals:
 | Controls CAN'T TELL | 38 / 117 | 32.5% (24.7–41.4) |
 
 By climate (Hansen tiles), events detected: tropical 5/23, temperate 27/51,
-boreal 31/49, dry 6/7. The tropical figure is the weak spot: persistent cloud
-leaves too few clear observations, and those runs end CAN'T TELL rather than
-wrong. The one false alarm (nl-hansen-031, 29 ha of boreal forest in Siberia
+boreal 31/49, dry 6/7. The tropical figure is the weak spot, and those runs
+mostly end CAN'T TELL rather than wrong. An earlier version of this page blamed
+too few clear observations; the saved runs do not support that as the main
+reason (`docs/DATA_QUALITY.md`). A simple same-month threshold detects more of
+this sample than the full method (`docs/BASELINES.md`). The one false alarm (nl-hansen-031, 29 ha of boreal forest in Siberia
 with no Hansen loss 2001–2023) had exactly the minimum 20 pre-event periods, so
 no fake-date test could run, and its page said so; Hansen does not record
 partial canopy damage, so a real but unrecorded disturbance cannot be ruled

@@ -215,7 +215,7 @@ Most of this is **not used by the app**. `scm.py`, `inference.py`, `audit.py`, `
 
 ### Method weaknesses in the land product as shipped
 
-1. **Many runs end in CAN'T TELL.** 42% of blind events and 33% of blind controls. That is the method refusing to guess, not a wrong answer, but it limits usefulness, above all in the tropics (5 of 23 tropical events detected), where cloud leaves too few clear observations.
+1. **Many runs end in CAN'T TELL.** 42% of blind events and 33% of blind controls. That is the method refusing to guess, not a wrong answer, but it limits usefulness, above all in the tropics (5 of 23 tropical events detected). The cause is not established: most tropical can't-tells are "interval too wide", not too few clear observations (`docs/DATA_QUALITY.md`).
 2. **The 4x rule** (CRITIQUE #1). It skips the pre-fit check when the effect is at least 4x the pre-event error. It was added after it blocked Grünheide. Grünheide and Rhodes still pass only through it, and their pages say so. It can also be reached on null cells (REDTEAM E6, open).
 3. **The one blind false alarm** had the minimum 20 pre-event periods, so no fake-date test could run. A candidate rule (require a fake-date test before REAL) is logged in DECISIONS and must be tested on fresh data, not applied to this run.
 4. **Nearby cells aren't independent** (CRITIQUE #5). Rhodes' controls sit in a few clusters.

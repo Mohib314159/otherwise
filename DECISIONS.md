@@ -2079,3 +2079,16 @@ at least one in-time placebo to have run (equivalently, a pre-period long enough
 for one). It would have turned this item CAN'T TELL; its cost in detections must be
 measured on a fresh sample (new seed), not on this one, which has now been seen.
 
+## 2026-12-23 — blind sample compared with simple baselines; no rule changed
+
+`python -m scripts.blind_baselines` on the committed v3 runs: a same-month
+before/after threshold at MIN_EFFECT detects 121/130 with 3/117 false alarms
+(means) or 120/130 with 1/117 (medians), against 69/130 and 1/117 for the full
+method (`docs/BASELINES.md`). `verdict.py` and every threshold are unchanged on
+purpose: a rule tuned on these items cannot be re-scored on them. The next step
+is the pre-fixed retest in `docs/NEXT_EVALUATION.md` (not yet run).
+
+Correction to the 2026-10-01 entry: tropical weakness was put down to cloud
+leaving too few clear observations. The saved runs do not support that as the
+main reason (3 of 23 tropical events had under 20 clear pre-event periods; 11 of
+17 can't-tells were "interval too wide"). See `docs/DATA_QUALITY.md`.
