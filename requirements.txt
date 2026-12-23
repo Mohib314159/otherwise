@@ -4,7 +4,7 @@ pandas>=2.0
 matplotlib>=3.7
 streamlit>=1.30
 pytest>=7.4
-xarray>=2024.1
+xarray>=2024.1,<2026.9  # 2026.9 needs zarr 3; this repo is pinned to zarr 2
 zarr>=2.16,<3
 # the app's own deps, so `pytest` can import src.app.* and drive the API
 fastapi>=0.110
