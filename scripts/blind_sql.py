@@ -61,7 +61,7 @@ def build_db(run_dir: str = RUN_DIR, path: str = ":memory:") -> sqlite3.Connecti
 
 
 def load_queries(path: str = QUERY_PATH) -> dict[str, str]:
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         parts = re.split(r"^-- name: (\w+)\n", f.read(), flags=re.M)
     return {name: body.strip() for name, body in zip(parts[1::2], parts[2::2])}
 
@@ -128,7 +128,7 @@ def main(argv=None) -> None:
     ap.add_argument("--doc", default=DOC_PATH)
     a = ap.parse_args(argv)
     db = build_db(a.runs, a.db)
-    with open(a.doc, "w") as f:
+    with open(a.doc, "w", encoding="utf-8", newline="\n") as f:
         f.write(render(db))
     print(f"wrote {a.doc}")
 

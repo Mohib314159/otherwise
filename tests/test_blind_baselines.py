@@ -99,7 +99,7 @@ def row_of(result, method, average):
 
 
 def test_full_method_row_equals_the_published_summary(result):
-    with open(os.path.join(bb.RUN_DIR, "summary.json")) as f:
+    with open(os.path.join(bb.RUN_DIR, "summary.json"), encoding="utf-8") as f:
         overall = json.load(f)["overall"]
     full = row_of(result, "full", None)
     assert full["detected"]["k"] == overall["events"]["hit"] == 69
@@ -133,12 +133,12 @@ def test_unknown_stop_reason_is_an_error_not_a_silent_bucket():
 
 def test_committed_reports_match_the_code():
     full = bb.analyse()
-    with open(os.path.join(bb.RUN_DIR, "baselines.json")) as f:
+    with open(os.path.join(bb.RUN_DIR, "baselines.json"), encoding="utf-8") as f:
         saved = json.load(f)
     assert json.loads(json.dumps(full)) == saved
-    with open(bb.DOC_PATH) as f:
+    with open(bb.DOC_PATH, encoding="utf-8") as f:
         assert f.read() == bb.render(full)
-    with open(blind_sql.DOC_PATH) as f:
+    with open(blind_sql.DOC_PATH, encoding="utf-8") as f:
         assert f.read() == blind_sql.render(blind_sql.build_db())
 
 
@@ -153,7 +153,7 @@ def test_database_counts_equal_the_json_counts(rows):
 
 
 def test_next_evaluation_plan_quotes_the_computed_numbers(rows):
-    with open(os.path.join(bb.ROOT, "docs", "NEXT_EVALUATION.md")) as f:
+    with open(os.path.join(bb.ROOT, "docs", "NEXT_EVALUATION.md"), encoding="utf-8") as f:
         doc = f.read()
     for p, *cells in next_eval_costs.width_table():
         line = f"| {p:.0%} | " + " | ".join(f"{100 * lo:.1f} to {100 * hi:.1f}" for _, lo, hi in cells) + " |"

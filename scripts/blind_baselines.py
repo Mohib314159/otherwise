@@ -34,10 +34,10 @@ AVERAGES = {"mean": st.mean, "median": st.median}
 # ----------------------------------------------------------------------------
 def load_runs(run_dir: str = RUN_DIR) -> list[dict]:
     """One dict per blind item: the results.jsonl row plus its saved run under 'run'."""
-    with open(os.path.join(run_dir, "results.jsonl")) as f:
+    with open(os.path.join(run_dir, "results.jsonl"), encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
     for r in rows:
-        with open(os.path.join(run_dir, "runs", r["run_id"] + ".json")) as f:
+        with open(os.path.join(run_dir, "runs", r["run_id"] + ".json"), encoding="utf-8") as f:
             r["run"] = json.load(f)
     return rows
 
@@ -583,10 +583,10 @@ def main(argv=None) -> None:
     ap.add_argument("--doc", default=DOC_PATH)
     a = ap.parse_args(argv)
     d = analyse(a.runs)
-    with open(a.json or os.path.join(a.runs, "baselines.json"), "w") as f:
+    with open(a.json or os.path.join(a.runs, "baselines.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, indent=1)
         f.write("\n")
-    with open(a.doc, "w") as f:
+    with open(a.doc, "w", encoding="utf-8", newline="\n") as f:
         f.write(render(d))
     for t in d["table"]:
         print(f"{_name(t):55s} detected {t['detected']['k']:3d}/{t['detected']['n']}  "

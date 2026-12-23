@@ -1,4 +1,4 @@
-.PHONY: install run serve validate validate-app demo test lint clean
+.PHONY: install run serve validate validate-app blind-reports demo test lint clean
 
 install:        ## install dependencies
 	pip install -r requirements.txt
@@ -14,6 +14,10 @@ validate:       ## prove the method recovers planted ground truth
 
 validate-app:   ## reproduce the app's validation evidence into showcase/validation.md
 	python -m scripts.validate_app
+
+blind-reports:  ## rebuild the blind-sample baseline and data-quality reports
+	python -m scripts.blind_baselines
+	python -m scripts.blind_sql
 
 demo:           ## render the static demo PNGs into assets/
 	python -m scripts.render

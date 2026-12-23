@@ -93,8 +93,7 @@ host, so a batch of N areas takes roughly N live runs back to back.
 pip install -r requirements.txt
 make serve                      # http://127.0.0.1:8000
 python -m pytest -q             # test suite
-python -m scripts.blind_baselines   # rebuild docs/BASELINES.md from the saved runs
-python -m scripts.blind_sql         # rebuild docs/DATA_QUALITY.md (SQL over 105,653 receipts)
+make blind-reports              # rebuild docs/BASELINES.md and docs/DATA_QUALITY.md from the saved runs
 python -m scripts.fetch_area --bbox=-1.290,52.905,-1.282,52.911 --start 2021-01-01 --end 2023-12-31
 python -m scripts.run_sites     # recompute the showcase / known-answer sites
 python -m scripts.power         # land detection-power table on cached real data
