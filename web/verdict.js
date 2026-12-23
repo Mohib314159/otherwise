@@ -14,7 +14,7 @@
 //   evidence: { agreement, optical, radar, p_combined, sentence }  (optional, later)
 //   pixels:   { fraction_changed, placebo_p, map: url }            (optional, later)
 import {
-  apiGet, apiPost, fmtDate, fmtSignalValue, VERDICT_LABEL, VERDICT_VAR,
+  apiGet, appUrl, STATIC_DEMO, apiPost, fmtDate, fmtSignalValue, VERDICT_LABEL, VERDICT_VAR,
   SIGNAL_LABEL, REASON_LABEL, wireCopyLink, initHowItWorksDrawer, renderFooter,
 } from "./common.js";
 import { drawTrajectoryChart, drawGapChart, stripPlotSVG } from "./chart.js";
@@ -65,7 +65,7 @@ function show404() {
   contentEl.innerHTML = `
     <div class="error-state">
       <div class="verdict-word">No verdict with that id.</div>
-      <p class="muted"><a href="/">Back to the map</a></p>
+      <p class="muted"><a href="${appUrl("/")}">Back to the map</a></p>
     </div>`;
 }
 
@@ -337,7 +337,10 @@ async function initLapse(d) {
     else if (e.key === "End") { showFrame(frames.length - 1); e.preventDefault(); }
   });
   // warm the cache so scrubbing is instant
-  frames.forEach((f) => { const im = new Image(); im.src = f.url; });
+  const preload = () => frames.forEach((f) => { const im = new Image(); im.src = f.url; });
+  // the saved copy loads images when needed: on first reach for the timeline
+  if (!STATIC_DEMO) preload();
+  else for (const ev of ["pointerenter", "focus"]) mount.querySelector("#lapse-track").addEventListener(ev, preload, { once: true });
   track.__showFrame = showFrame; // for tests
 }
 
@@ -390,7 +393,7 @@ function claimSentence(d) {
 /** Banner for an old showcase run that a newer run of the same case replaced. */
 function supersededHtml(d) {
   if (!d.superseded_by) return "";
-  return `<p class="superseded-note" id="superseded-note">Superseded: this is an older run of this case. Current version: <a href="/v/${encodeURIComponent(d.superseded_by)}">/v/${escapeHtml(d.superseded_by)}</a></p>`;
+  return `<p class="superseded-note" id="superseded-note">Superseded: this is an older run of this case. Current version: <a href="${appUrl(`/v/${encodeURIComponent(d.superseded_by)}`)}">/v/${escapeHtml(d.superseded_by)}</a></p>`;
 }
 
 /** Known-answer sites are candidates until someone independent confirms them. */
@@ -1093,7 +1096,7 @@ function renderAir(d) {
   wireCopyLink(document.getElementById("copy-link-btn"));
   initHowItWorksDrawer();
   const footer = document.getElementById("site-footer");
-  if (footer) footer.innerHTML = `<span>NO₂: London Air Quality Network + DEFRA AURN. Weather: ERA5 reanalysis. Policy boundary: TfL / Greater London Authority.</span><span><a href="/track-record">Track record</a> · <a href="https://github.com/Mohib314159/carbon-twin" target="_blank" rel="noopener">Source</a></span>`;
+  if (footer) footer.innerHTML = `<span>NO₂: London Air Quality Network + DEFRA AURN. Weather: ERA5 reanalysis. Policy boundary: TfL / Greater London Authority.</span><span><a href="${appUrl("/track-record")}">Track record</a> · <a href="https://github.com/Mohib314159/otherwise" target="_blank" rel="noopener">Source</a></span>`;
 }
 
 function render(d) {

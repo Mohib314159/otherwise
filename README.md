@@ -4,6 +4,8 @@
 and when ("forest cleared in February 2020", "this field flooded"), and get a
 verdict: **real change / not real / can't tell**, with the evidence behind it.
 
+<!-- After the first "Publish saved copy" run, add its address here, above the live site:
+**Saved examples, loads at once:** (GitHub Pages address) -->
 **Live site:** https://otherwise-r1vd.onrender.com (Render free tier: the first
 visit after 15 idle minutes takes about a minute to wake up).
 
@@ -95,6 +97,13 @@ python -m scripts.air_known_answers  # writes the air known-answer table after l
 ```
 
 Deployment (Hugging Face Spaces or Render, free tiers) is in `DEPLOY.md`.
+
+## Saved copy (no server)
+
+`python scripts/export_static.py dist` writes the ten saved checks and the track
+record as plain files, taken from the app's own responses. It says "Saved
+example, not live" on every page and cannot run new areas. To publish it on
+GitHub Pages, run the "Publish saved copy" workflow by hand.
 
 ## Where things are
 

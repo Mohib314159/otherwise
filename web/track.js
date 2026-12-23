@@ -1,6 +1,6 @@
 // Otherwise — track record page.
 import {
-  apiGet, fmtSignalValue, VERDICT_LABEL, SIGNAL_LABEL, CHANGE_TYPE_LABEL, initHowItWorksDrawer, renderFooter,
+  apiGet, appUrl, fmtSignalValue, VERDICT_LABEL, SIGNAL_LABEL, CHANGE_TYPE_LABEL, initHowItWorksDrawer, renderFooter,
 } from "./common.js";
 
 const contentEl = document.getElementById("content");
@@ -28,7 +28,7 @@ function renderRow(r) {
     : "—";
   return `
     <tr>
-      <td data-label="Site"><a href="/v/${encodeURIComponent(r.id)}">${escapeHtml(r.label || r.id)}</a>${r.confirmed === false ? `<span class="candidate-badge">candidate — not yet independently confirmed</span>` : ""}</td>
+      <td data-label="Site"><a href="${appUrl(`/v/${encodeURIComponent(r.id)}`)}">${escapeHtml(r.label || r.id)}</a>${r.confirmed === false ? `<span class="candidate-badge">candidate — not yet independently confirmed</span>` : ""}</td>
       <td data-label="Type">${escapeHtml(CHANGE_TYPE_LABEL[r.type] || r.type || "—")}</td>
       <td data-label="Expected">${escapeHtml(r.expected || "—")}</td>
       <td data-label="Verdict" class="verdict-cell v-${r.status}">${statusLabel}</td>
@@ -171,7 +171,7 @@ async function renderBlind() {
       <dt>Combination rule</dt>
       <dd>${escapeHtml(d.combination_rule || "")}</dd>
       <dt>Sample</dt>
-      <dd>Seed ${escapeHtml(String(sample.seed ?? "—"))}, ${escapeHtml(String(sample.sample_n ?? "—"))} items drawn, ${escapeHtml(String(sample.completed ?? "—"))} runs recorded${sample.sample_git_commit ? `, drawn at commit ${escapeHtml(String(sample.sample_git_commit))}` : ""}${sample.git_commit ? `, scored at commit ${escapeHtml(String(sample.git_commit))}` : ""}. Ground truth: Hansen Global Forest Change loss year and MTBS burned-area perimeters, so this measures forest clearing and US wildfires only: no floods, construction or UK sites. This is run v3, under the current method; it supersedes v1 (40 items, older method) and an unfinished v2. Full protocol, per-item results and the sources that were considered and not used are in <a href="https://github.com/Mohib314159/carbon-twin/blob/main/docs/BLIND_VALIDATION.md" target="_blank" rel="noopener">docs/BLIND_VALIDATION.md</a>.</dd>
+      <dd>Seed ${escapeHtml(String(sample.seed ?? "—"))}, ${escapeHtml(String(sample.sample_n ?? "—"))} items drawn, ${escapeHtml(String(sample.completed ?? "—"))} runs recorded${sample.sample_git_commit ? `, drawn at commit ${escapeHtml(String(sample.sample_git_commit))}` : ""}${sample.git_commit ? `, scored at commit ${escapeHtml(String(sample.git_commit))}` : ""}. Ground truth: Hansen Global Forest Change loss year and MTBS burned-area perimeters, so this measures forest clearing and US wildfires only: no floods, construction or UK sites. This is run v3, under the current method; it supersedes v1 (40 items, older method) and an unfinished v2. Full protocol, per-item results and the sources that were considered and not used are in <a href="https://github.com/Mohib314159/otherwise/blob/main/docs/BLIND_VALIDATION.md" target="_blank" rel="noopener">docs/BLIND_VALIDATION.md</a>.</dd>
       <dt>Intervals</dt>
       <dd>${escapeHtml(d.interval || "95% Wilson score interval")}. Every rate is shown with the number of cases behind it; a rate with no cases behind it is printed as “not measured”.</dd>
       <dt>Human review</dt>

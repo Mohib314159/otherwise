@@ -1,0 +1,43 @@
+# Publishes the static copy of the saved showcase runs to GitHub Pages.
+# Started by hand only (Actions tab, "Run workflow"). Before the first run, set
+# Settings > Pages > Source to "GitHub Actions".
+name: Publish saved copy
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - id: pages
+        uses: actions/configure-pages@v5
+      # httpx: the export drives the app through FastAPI's TestClient
+      - run: pip install -r requirements-app.txt httpx
+      - run: python scripts/export_static.py dist --site-url "${{ steps.pages.outputs.base_url }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

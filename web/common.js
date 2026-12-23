@@ -35,10 +35,44 @@ export const REASON_LABEL = {
   "read-error": "Could not read scene",
 };
 
+// ---- saved static copy -----------------------------------------------------
+// scripts/export_static.py writes a copy of the app that has no server and sets
+// window.STATIC_DEMO on its pages. The live app never sets it, and then appUrl
+// returns every path unchanged.
+
+export const STATIC_DEMO = typeof window !== "undefined" && window.STATIC_DEMO === true;
+// this file sits at <root>/static/common.js, whatever folder the copy is in
+const SITE_ROOT = STATIC_DEMO ? new URL("../", import.meta.url).pathname : "/";
+
+/** A root path ("/v/abc") as it is reached on this site. */
+export function appUrl(path) {
+  if (!STATIC_DEMO || typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return path;
+  // pages are folders in the saved copy
+  return SITE_ROOT + path.slice(1).replace(/^(v\/[^/?#]+|track-record)(?=$|[?#])/, "$1/");
+}
+
+/** Saved JSON holds root paths to its images; point them into this site. */
+function localise(value) {
+  if (typeof value === "string") return value.startsWith("/api/") ? appUrl(value) : value;
+  if (Array.isArray(value)) return value.map(localise);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localise(v)]));
+  }
+  return value;
+}
+
+// only exist on a server: the saved copy does not ask for them
+const SERVER_ONLY = /^\/api\/(review\/annotations|air)\b/;
+
 // ---- fetch helpers ---------------------------------------------------------
 
 export async function apiGet(path) {
-  const res = await fetch(path);
+  if (STATIC_DEMO && SERVER_ONLY.test(path)) {
+    const err = new Error("Not part of the saved copy");
+    err.status = 404;
+    throw err;
+  }
+  const res = await fetch(STATIC_DEMO ? `${appUrl(path)}.json` : path);
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -49,7 +83,7 @@ export async function apiGet(path) {
     err.status = res.status;
     throw err;
   }
-  return res.json();
+  return STATIC_DEMO ? localise(await res.json()) : res.json();
 }
 
 export async function apiPost(path, body, extraHeaders = {}) {
@@ -175,8 +209,8 @@ const HOW_IT_WORKS_HTML = `
   </div>
 </details>
 <div class="method-links">
-  <a href="/track-record">Track record <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/Mohib314159/carbon-twin" target="_blank" rel="noopener">Source <span aria-hidden="true">↗</span></a>
+  <a href="${appUrl("/track-record")}">Track record <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/Mohib314159/otherwise" target="_blank" rel="noopener">Source <span aria-hidden="true">↗</span></a>
 </div>`;
 
 /** Mounts the drawer + backdrop once, wires every [data-drawer-trigger] to open it. */
@@ -207,7 +241,11 @@ export function initHowItWorksDrawer() {
 
 export const DATA_ATTRIBUTION =
   "Contains modified Copernicus Sentinel data. Land cover © ESA WorldCover. " +
-  "Terrain © Copernicus DEM. Data via Microsoft Planetary Computer.";
+  "Terrain © Copernicus DEM. Data via Microsoft Planetary Computer. " +
+  "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under " +
+  "COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge " +
+  "of the Copernicus programme by law or by delegation do not incur any liability for any use " +
+  "of the Copernicus WorldDEM-30.";
 
 export function renderFooter(el, { withHowItWorks = false } = {}) {
   if (!el) return;
@@ -215,8 +253,8 @@ export function renderFooter(el, { withHowItWorks = false } = {}) {
     <span>${DATA_ATTRIBUTION}</span>
     <span>
       ${withHowItWorks ? '<a href="#" data-drawer-trigger>How this works</a> · ' : ""}
-      <a href="/track-record">Track record</a> ·
-      <a href="https://github.com/Mohib314159/carbon-twin" target="_blank" rel="noopener">Source</a>
+      <a href="${appUrl("/track-record")}">Track record</a> ·
+      <a href="https://github.com/Mohib314159/otherwise" target="_blank" rel="noopener">Source</a>
     </span>
   `;
 }

@@ -24,6 +24,8 @@ import os
 import time
 import traceback
 
+from .redact import redact_urls
+
 DEFAULT_RUNNER = "src.app.jobrunner:run_live_job"
 
 OOM_MESSAGE = ("This run ran out of memory on the server and was stopped. Try a smaller "
@@ -106,14 +108,14 @@ def execute(req: dict, emit, *, runner: str, runs_dir: str, profile: str, timeou
         rid = fn(req, progress, runs_dir=runs_dir, profile=profile)
         emit(("done", rid))
     except JobTimeout as e:
-        emit(("error", str(e)[:300]))
+        emit(("error", redact_urls(e)[:300]))
     except MemoryError:
         emit(("error", OOM_MESSAGE))
     except Exception as e:
         # MemoryBudgetError (a deliberate, explained refusal) lands here too; its
         # message is written for the user.
         traceback.print_exc()
-        emit(("error", (str(e) or type(e).__name__)[:300]))
+        emit(("error", (redact_urls(e) or type(e).__name__)[:300]))
 
 
 def child_main(payload: dict, queue) -> None:

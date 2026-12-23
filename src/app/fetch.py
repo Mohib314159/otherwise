@@ -13,6 +13,7 @@ from shapely.geometry import mapping
 from . import s1 as s1mod
 from . import s2 as s2mod
 from .extract import Zones
+from .redact import redact_urls
 from .geometry import Area, DonorGrid, bbox_wgs84, donor_grid, reproject, validate_polygon, wide_candidates
 from .providers import EarthSearch, PlanetaryComputer, Scene
 from .series import AreaData, SensorSeries, cache_key
@@ -193,7 +194,7 @@ def _run(scenes_by_crs, polygons_utm, src_epsg, sign, process, progress, stage,
             try:
                 o, r = f.result()
             except Exception as e:     # a single bad scene must not kill the run
-                o, r = None, s2mod.Receipt(sc.sensor, sc.date, sc.id, "read-error", f"Read failed: {e}")
+                o, r = None, s2mod.Receipt(sc.sensor, sc.date, sc.id, "read-error", f"Read failed: {redact_urls(e)}")
             if o is not None:
                 obs.append(o)
             if r is not None:

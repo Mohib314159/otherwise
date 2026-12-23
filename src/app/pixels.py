@@ -37,6 +37,7 @@ from shapely.geometry import Point, box
 from .covariates import WC_CLASSES, worldcover_url
 from .extract import Zones, labels_for, read_window
 from .geometry import reproject, validate_polygon
+from .redact import redact_urls
 from .providers import PlanetaryComputer
 from .s2 import SCL_CLEAR, _nd, reflectance
 from .verdict import SIGNALS
@@ -429,7 +430,7 @@ def compute_pixel_change(area_geojson: dict, event_date: str, change_type: str, 
         render_change_map(pre_med, delta, changed, area_mask, os.path.join(out_dir, map_name))
     except Exception as e:                           # the numbers stand without the picture
         map_name = None
-        notes.append(f"Change map could not be rendered: {type(e).__name__}: {e}")
+        notes.append(f"Change map could not be rendered: {type(e).__name__}: {redact_urls(e)}")
 
     # 6b. overlay aligned with the before/after thumbnails ----------------------
     overlay_name = f"{run_id}_changeoverlay.png"
@@ -443,7 +444,7 @@ def compute_pixel_change(area_geojson: dict, event_date: str, change_type: str, 
             notes.append("The thumbnail window lies outside the change grid; no overlay.")
     except Exception as e:                           # the numbers stand without the picture
         overlay_name = None
-        notes.append(f"Change overlay could not be rendered: {type(e).__name__}: {e}")
+        notes.append(f"Change overlay could not be rendered: {type(e).__name__}: {redact_urls(e)}")
 
     # 7. result -----------------------------------------------------------------
     with warnings.catch_warnings():

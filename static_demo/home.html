@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d0c">
+<title>Otherwise: did it really change? Saved examples</title>
+<meta name="description" content="Satellite images show change. Otherwise tests whether a place changed more than matched places did. Ten saved checks, including the ones it could not decide.">
+$share
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="static/app.css">
+<link rel="stylesheet" href="static/demo-home.css">
+<link rel="preload" as="image" href="$before" fetchpriority="high">
+<link rel="preload" as="image" href="$after" fetchpriority="high">
+</head>
+<body class="page-home">
+<header class="home-nav">
+  <a class="brand" href="./" aria-label="Otherwise home"><span class="brand-mark" aria-hidden="true"><span></span></span><span>Otherwise</span></a>
+  <nav aria-label="Primary">
+    <a href="#checks">All ten checks</a>
+    <a href="track-record/">Track record</a>
+    <button type="button" data-drawer-trigger>Method</button>
+  </nav>
+</header>
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-text">
+      <h1 id="hero-title">See the change.<br><em>Test whether it’s real.</em></h1>
+      <p class="hero-copy">Satellite images show that somewhere changed. Otherwise asks whether it changed more than similar places nearby did anyway.</p>
+      <div class="case">
+        <p class="case-place">$case_place</p>
+        <p class="case-verdict v-$case_status">$case_verdict</p>
+        <p class="case-finding">$case_finding</p>
+        <p class="case-checks">$case_checks</p>
+        <a class="case-open" href="v/$case_id/">See the full evidence <span aria-hidden="true">→</span></a>
+      </div>
+      <p class="hero-count"><a href="#checks">$count_line</a></p>
+    </div>
+    <figure class="hero-visual">
+      <div class="compare" id="compare" tabindex="0" role="slider" aria-label="Before and after comparison; drag or use arrow keys" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <div class="compare-layer compare-after"><img class="loaded" src="$after" width="480" height="480" alt="Satellite view after the clearing, $after_date" fetchpriority="high"></div>
+        <div class="compare-layer compare-map"><img class="loaded" src="$overlay" width="480" height="480" alt="Pixels that changed more than comparable land, in red" loading="lazy"></div>
+        <div class="compare-layer compare-before" id="compare-before"><img class="loaded" src="$before" width="480" height="480" alt="Satellite view before the clearing, $before_date" fetchpriority="high"></div>
+        <div class="compare-divider" id="compare-divider"><div class="compare-handle" aria-hidden="true">↔</div></div>
+        <span class="compare-tag before">Before · $before_date</span>
+        <span class="compare-tag after">After · $after_date</span>
+      </div>
+      <div class="presets" role="group" aria-label="Comparison view">
+        <button type="button" data-at="100">Before</button>
+        <button type="button" data-at="50" class="active">Split</button>
+        <button type="button" data-at="0">After</button>
+        <button type="button" data-at="0" data-map>Changed pixels</button>
+      </div>
+      <figcaption>Drag the divider. The white outline is the area that was tested. Contains modified Copernicus Sentinel data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="checks" id="checks" aria-labelledby="checks-title">
+    <h2 id="checks-title">All ten saved checks</h2>
+    <p class="checks-intro">Eight documented events and two places where nothing is documented. Every result is shown, including the ones the test could not decide. These sites are candidates: nobody independent has confirmed them yet.</p>
+    <ol class="ledger">
+$rows
+    </ol>
+    <p class="checks-after">A separate blind test covers forest loss and US wildfire: of 130 real events, 69 called real, 6 missed, 55 can’t tell; of 117 unchanged sites, 1 false alarm. <a href="track-record/">Read the track record</a>.</p>
+  </section>
+</main>
+<footer class="home-foot">
+  <p>$attribution</p>
+  <p><a href="$live">Draw your own area on the live app</a> · <a href="https://github.com/Mohib314159/otherwise">Source</a></p>
+</footer>
+<script type="module" src="static/demo-home.js"></script>
+</body>
+</html>

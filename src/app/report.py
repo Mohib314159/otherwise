@@ -38,7 +38,11 @@ RECEIPT_REASON_LABEL = {
 
 DATA_ATTRIBUTION = (
     "Contains modified Copernicus Sentinel data. Land cover \u00a9 ESA WorldCover. "
-    "Terrain \u00a9 Copernicus DEM. Data via Microsoft Planetary Computer."
+    "Terrain \u00a9 Copernicus DEM. Data via Microsoft Planetary Computer. "
+    "\u00a9 DLR e.V. 2010-2014 and \u00a9 Airbus Defence and Space GmbH 2014-2018 provided under "
+    "COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of "
+    "the Copernicus programme by law or by delegation do not incur any liability for any use of "
+    "the Copernicus WorldDEM-30."
 )
 
 MAX_RECEIPT_ROWS = 100
