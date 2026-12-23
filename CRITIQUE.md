@@ -39,8 +39,8 @@ will read `docs/REDTEAM.md` — which is in the repo, and to the author's credit
 see "E5 … **breaks** … This is the most serious finding", check
 `src/app/verdict.py:146-149`, find the fix unapplied, then check
 `docs/METHOD.md` §9 "Known limits" and find that the two failures the author's
-own red team calls "breaks" are not listed there. That sequence is the interview
-that goes badly. Everything else on this list is fixable in days; that one is a
+own red team calls "breaks" are not listed there. That sequence
+loses the reader. Everything else on this list is fixable in days; that one is a
 credibility problem, and the fix is to publish the limits and run the blind
 validation, not to write more code.
 
@@ -348,7 +348,7 @@ result, at the top of the track record — is wide mode.
 
 **Why it matters.** "Your best case is the one path your own red team did not
 test, with controls on a different island read at a different resolution from
-different scenes" is a complete and fatal question in an interview. It is also
+different scenes" is a complete and fatal question. It is also
 probably answerable — the effect is −0.47 NBR, far larger than any plausible
 cross-scene bias — but the answer has to be measured, not asserted.
 
@@ -709,7 +709,7 @@ re-checks on the stored JSON exactly the conditions `verdict.decide` used to emi
 REAL (interval excludes zero, `|point| ≥ min_effect`, `placebo_p ≤ 0.10`). It
 cannot fail unless the JSON is corrupted, but it reads like a validation test.
 
-**Why it matters.** A recruiter or engineer who clones the repo runs `make test`
+**Why it matters.** Anyone who clones the repo runs `make test`
 first. Red on the first command, with a README that says it should be green, is
 the cheapest possible own goal.
 
@@ -884,4 +884,4 @@ templating `verdict.html` server-side in the `/v/{rid}` route.
   reasoning. The instinct is right; the gap is that the public-facing documents
   do not yet inherit it.
 - **`DECISIONS.md` itself.** A reader can reconstruct why every significant choice
-  was made. That is worth more in an interview than most of the code.
+  was made. That is worth more to a reader than most of the code.

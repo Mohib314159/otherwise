@@ -1,13 +1,13 @@
 # DECISIONS
 
-One or two lines per significant decision, newest at the bottom. Written so the
-project can be explained and defended in an interview.
+One or two lines per significant decision, newest at the bottom. Written so that
+every choice can be explained and checked.
 
 ## 2026-09-18 — repo setup and first survey
 
 - **Flattened the repo.** The upload landed everything under a nested
   `carbon-twin/carbon-twin/`. Moved it all to the root so `make test`, imports
-  and a recruiter's first click work without a detour.
+  and a visitor's first click work without a detour.
 - **`grunt` subagent lives at `.claude/agents/grunt.md`** (moved from the root).
   It runs on Sonnet and is restricted to well-specified UI, boilerplate, tests-to-spec
   and deploy config. Statistical code in `scm.py`, `inference.py`, `audit.py` stays
