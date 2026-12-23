@@ -1,0 +1,693 @@
+{
+ "source": "showcase/blind_v3 (observed, committed runs)",
+ "threshold": 0.05,
+ "n_events": 130,
+ "n_nulls": 117,
+ "no_optical_series": [
+  "ev-mtbs-002",
+  "nl-hansen-085",
+  "nl-hansen-100"
+ ],
+ "table": [
+  {
+   "method": "full",
+   "average": null,
+   "detected": {
+    "k": 69,
+    "n": 130,
+    "rate": 0.5307692307692308,
+    "ci95": [
+     0.44533436280868366,
+     0.6144378487830564
+    ]
+   },
+   "false_alarms": {
+    "k": 1,
+    "n": 117,
+    "rate": 0.008547008547008548,
+    "ci95": [
+     0.0015103535571081954,
+     0.046829503768134245
+    ]
+   },
+   "no_verdict_events": 55,
+   "no_verdict_nulls": 38
+  },
+  {
+   "method": "naive",
+   "average": "mean",
+   "detected": {
+    "k": 120,
+    "n": 130,
+    "rate": 0.9230769230769231,
+    "ci95": [
+     0.8641853462762413,
+     0.9576825631101845
+    ]
+   },
+   "false_alarms": {
+    "k": 17,
+    "n": 117,
+    "rate": 0.1452991452991453,
+    "ci95": [
+     0.0927393924775451,
+     0.22041024367893425
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "naive",
+   "average": "median",
+   "detected": {
+    "k": 117,
+    "n": 130,
+    "rate": 0.9,
+    "ci95": [
+     0.83641423846405,
+     0.9406245122285708
+    ]
+   },
+   "false_alarms": {
+    "k": 12,
+    "n": 117,
+    "rate": 0.10256410256410256,
+    "ci95": [
+     0.05964962177453438,
+     0.1707469584971834
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "seasonal",
+   "average": "mean",
+   "detected": {
+    "k": 121,
+    "n": 130,
+    "rate": 0.9307692307692308,
+    "ci95": [
+     0.8736580812498005,
+     0.9631528810345604
+    ]
+   },
+   "false_alarms": {
+    "k": 3,
+    "n": 117,
+    "rate": 0.02564102564102564,
+    "ci95": [
+     0.008758055635713906,
+     0.07268302404343313
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "seasonal",
+   "average": "median",
+   "detected": {
+    "k": 120,
+    "n": 130,
+    "rate": 0.9230769230769231,
+    "ci95": [
+     0.8641853462762413,
+     0.9576825631101845
+    ]
+   },
+   "false_alarms": {
+    "k": 1,
+    "n": 117,
+    "rate": 0.008547008547008548,
+    "ci95": [
+     0.0015103535571081954,
+     0.046829503768134245
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "synth_gap",
+   "average": "mean",
+   "detected": {
+    "k": 121,
+    "n": 130,
+    "rate": 0.9307692307692308,
+    "ci95": [
+     0.8736580812498005,
+     0.9631528810345604
+    ]
+   },
+   "false_alarms": {
+    "k": 3,
+    "n": 117,
+    "rate": 0.02564102564102564,
+    "ci95": [
+     0.008758055635713906,
+     0.07268302404343313
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "synth_gap",
+   "average": "median",
+   "detected": {
+    "k": 116,
+    "n": 130,
+    "rate": 0.8923076923076924,
+    "ci95": [
+     0.8273370371540686,
+     0.9347586606406172
+    ]
+   },
+   "false_alarms": {
+    "k": 0,
+    "n": 117,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.03178924614829014
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  }
+ ],
+ "ranking": [
+  {
+   "method": "naive",
+   "average": "mean",
+   "auc": 0.9311637080867851,
+   "at_matched_false_alarms": {
+    "false_alarms": 1,
+    "threshold": 0.2839205555555556,
+    "full_only": 48,
+    "baseline_only": 7,
+    "p": 1.3087586125948292e-08,
+    "detected": 28
+   },
+   "at_fixed_threshold": {
+    "threshold": 0.05,
+    "full_only": 1,
+    "baseline_only": 52,
+    "p": 1.199040866595169e-14
+   },
+   "split_half": {
+    "median_detection": 0.2153846153846154,
+    "detection_p5": 0.015384615384615385,
+    "detection_p95": 0.6076923076923076,
+    "mean_heldout_false_alarm": 0.017033898305084744
+   }
+  },
+  {
+   "method": "naive",
+   "average": "median",
+   "auc": 0.9178172255095332,
+   "at_matched_false_alarms": {
+    "false_alarms": 1,
+    "threshold": 0.40675,
+    "full_only": 65,
+    "baseline_only": 4,
+    "p": 3.1147468230931924e-15,
+    "detected": 8
+   },
+   "at_fixed_threshold": {
+    "threshold": 0.05,
+    "full_only": 1,
+    "baseline_only": 49,
+    "p": 9.059419880941277e-14
+   },
+   "split_half": {
+    "median_detection": 0.06153846153846154,
+    "detection_p5": 0.007692307692307693,
+    "detection_p95": 0.45384615384615384,
+    "mean_heldout_false_alarm": 0.017135593220338984
+   }
+  },
+  {
+   "method": "seasonal",
+   "average": "mean",
+   "auc": 0.978698224852071,
+   "at_matched_false_alarms": {
+    "false_alarms": 1,
+    "threshold": 0.07112812499999999,
+    "full_only": 1,
+    "baseline_only": 49,
+    "p": 9.059419880941277e-14,
+    "detected": 117
+   },
+   "at_fixed_threshold": {
+    "threshold": 0.05,
+    "full_only": 1,
+    "baseline_only": 53,
+    "p": 6.106226635438361e-15
+   },
+   "split_half": {
+    "median_detection": 0.8846153846153846,
+    "detection_p5": 0.8846153846153846,
+    "detection_p95": 0.9461538461538461,
+    "mean_heldout_false_alarm": 0.016864406779661018
+   }
+  },
+  {
+   "method": "seasonal",
+   "average": "median",
+   "auc": 0.9756081525312295,
+   "at_matched_false_alarms": {
+    "false_alarms": 1,
+    "threshold": 0.043850000000000056,
+    "full_only": 1,
+    "baseline_only": 53,
+    "p": 6.106226635438361e-15,
+    "detected": 121
+   },
+   "at_fixed_threshold": {
+    "threshold": 0.05,
+    "full_only": 1,
+    "baseline_only": 52,
+    "p": 1.199040866595169e-14
+   },
+   "split_half": {
+    "median_detection": 0.9307692307692308,
+    "detection_p5": 0.8923076923076924,
+    "detection_p95": 0.9384615384615385,
+    "mean_heldout_false_alarm": 0.017491525423728813
+   }
+  },
+  {
+   "method": "synth_gap",
+   "average": "mean",
+   "auc": 0.9727153188691651,
+   "at_matched_false_alarms": {
+    "false_alarms": 1,
+    "threshold": 0.0673625,
+    "full_only": 0,
+    "baseline_only": 47,
+    "p": 1.4210854715202004e-14,
+    "detected": 116
+   },
+   "at_fixed_threshold": {
+    "threshold": 0.05,
+    "full_only": 0,
+    "baseline_only": 52,
+    "p": 4.440892098500626e-16
+   },
+   "split_half": {
+    "median_detection": 0.8923076923076924,
+    "detection_p5": 0.8692307692307693,
+    "detection_p95": 0.9461538461538461,
+    "mean_heldout_false_alarm": 0.01707627118644068
+   }
+  },
+  {
+   "method": "synth_gap",
+   "average": "median",
+   "auc": 0.9562130177514793,
+   "at_matched_false_alarms": {
+    "false_alarms": 1,
+    "threshold": 0.020199999999999996,
+    "full_only": 0,
+    "baseline_only": 52,
+    "p": 4.440892098500626e-16,
+    "detected": 121
+   },
+   "at_fixed_threshold": {
+    "threshold": 0.05,
+    "full_only": 0,
+    "baseline_only": 47,
+    "p": 1.4210854715202004e-14
+   },
+   "split_half": {
+    "median_detection": 0.9307692307692308,
+    "detection_p5": 0.9230769230769231,
+    "detection_p95": 0.9307692307692308,
+    "mean_heldout_false_alarm": 0.017771186440677968
+   }
+  }
+ ],
+ "where_full_answered": [
+  {
+   "method": "full",
+   "average": null,
+   "detected": {
+    "k": 69,
+    "n": 75,
+    "rate": 0.92,
+    "ci95": [
+     0.8362520958331641,
+     0.9628198758670685
+    ]
+   },
+   "false_alarms": {
+    "k": 1,
+    "n": 79,
+    "rate": 0.012658227848101266,
+    "ci95": [
+     0.002237993830313735,
+     0.06827571947435246
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "seasonal",
+   "average": "mean",
+   "detected": {
+    "k": 72,
+    "n": 75,
+    "rate": 0.96,
+    "ci95": [
+     0.8888701283966873,
+     0.9863039358464245
+    ]
+   },
+   "false_alarms": {
+    "k": 0,
+    "n": 79,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.046371212351540646
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "seasonal",
+   "average": "median",
+   "detected": {
+    "k": 69,
+    "n": 75,
+    "rate": 0.92,
+    "ci95": [
+     0.8362520958331641,
+     0.9628198758670685
+    ]
+   },
+   "false_alarms": {
+    "k": 0,
+    "n": 79,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.046371212351540646
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  }
+ ],
+ "where_full_abstained": [
+  {
+   "method": "seasonal",
+   "average": "mean",
+   "detected": {
+    "k": 49,
+    "n": 55,
+    "rate": 0.8909090909090909,
+    "ci95": [
+     0.7817445080840346,
+     0.9490327502899663
+    ]
+   },
+   "false_alarms": {
+    "k": 3,
+    "n": 38,
+    "rate": 0.07894736842105263,
+    "ci95": [
+     0.027214595294883195,
+     0.2079937158975197
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  },
+  {
+   "method": "seasonal",
+   "average": "median",
+   "detected": {
+    "k": 51,
+    "n": 55,
+    "rate": 0.9272727272727272,
+    "ci95": [
+     0.8274005982567241,
+     0.9713559399660212
+    ]
+   },
+   "false_alarms": {
+    "k": 1,
+    "n": 38,
+    "rate": 0.02631578947368421,
+    "ci95": [
+     0.004660587634200075,
+     0.1349487624572532
+    ]
+   },
+   "no_verdict_events": 0,
+   "no_verdict_nulls": 0
+  }
+ ],
+ "loss": [
+  {
+   "rule": "few_controls",
+   "label": "Fewer than 20 usable control areas",
+   "events_lost": 2,
+   "seasonal_mean_catches": 2,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 1
+  },
+  {
+   "rule": "few_pre",
+   "label": "Fewer than 20 clear periods before the event",
+   "events_lost": 11,
+   "seasonal_mean_catches": 10,
+   "radar_alone_passed": 3,
+   "nulls_cant_tell": 8
+  },
+  {
+   "rule": "poor_fit",
+   "label": "Controls did not track the area before the event",
+   "events_lost": 7,
+   "seasonal_mean_catches": 6,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 25
+  },
+  {
+   "rule": "wide_drop",
+   "label": "Interval too wide, estimated drop at least 0.05",
+   "events_lost": 28,
+   "seasonal_mean_catches": 26,
+   "radar_alone_passed": 5,
+   "nulls_cant_tell": 0
+  },
+  {
+   "rule": "wide_small",
+   "label": "Interval too wide, estimated drop under 0.05",
+   "events_lost": 5,
+   "seasonal_mean_catches": 3,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 4
+  },
+  {
+   "rule": "placebo",
+   "label": "Untouched control cells moved as much too often",
+   "events_lost": 1,
+   "seasonal_mean_catches": 1,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 0
+  },
+  {
+   "rule": "fake_date",
+   "label": "A fake earlier date also showed a change",
+   "events_lost": 1,
+   "seasonal_mean_catches": 1,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 0
+  },
+  {
+   "rule": "ruled_out",
+   "label": "Interval ruled out a meaningful change (verdict: no change)",
+   "events_lost": 5,
+   "seasonal_mean_catches": 3,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 0
+  },
+  {
+   "rule": "opposite",
+   "label": "Moved the opposite way (verdict: not what was claimed)",
+   "events_lost": 1,
+   "seasonal_mean_catches": 1,
+   "radar_alone_passed": 0,
+   "nulls_cant_tell": 0
+  }
+ ],
+ "cuts": [
+  {
+   "cut": "signal",
+   "label": "Signal the verdict was read from",
+   "groups": [
+    {
+     "group": "NDVI",
+     "events": 115,
+     "full": 59,
+     "seasonal_mean": 109
+    },
+    {
+     "group": "NBR",
+     "events": 14,
+     "full": 10,
+     "seasonal_mean": 12
+    },
+    {
+     "group": "VH",
+     "events": 1,
+     "full": 0,
+     "seasonal_mean": 0
+    }
+   ]
+  },
+  {
+   "cut": "date",
+   "label": "Date precision (also dataset, change type and window length)",
+   "groups": [
+    {
+     "group": "year only (Hansen clearing, 18 months)",
+     "events": 115,
+     "full": 59,
+     "seasonal_mean": 109
+    },
+    {
+     "group": "exact day (MTBS burn, 6 months)",
+     "events": 15,
+     "full": 10,
+     "seasonal_mean": 12
+    }
+   ]
+  },
+  {
+   "cut": "post",
+   "label": "Clear 10-day periods after the event",
+   "groups": [
+    {
+     "group": "under 10",
+     "events": 8,
+     "full": 5,
+     "seasonal_mean": 8
+    },
+    {
+     "group": "10 to 19",
+     "events": 59,
+     "full": 38,
+     "seasonal_mean": 53
+    },
+    {
+     "group": "20 to 29",
+     "events": 35,
+     "full": 15,
+     "seasonal_mean": 33
+    },
+    {
+     "group": "30 or more",
+     "events": 28,
+     "full": 11,
+     "seasonal_mean": 27
+    }
+   ]
+  },
+  {
+   "cut": "onset",
+   "label": "Hansen only: when the drop first shows, counted from 1 January",
+   "groups": [
+    {
+     "group": "months 0 to 6",
+     "events": 102,
+     "full": 57,
+     "seasonal_mean": 98
+    },
+    {
+     "group": "months 6 to 12",
+     "events": 12,
+     "full": 2,
+     "seasonal_mean": 10
+    },
+    {
+     "group": "after month 12",
+     "events": 1,
+     "full": 0,
+     "seasonal_mean": 1
+    },
+    {
+     "group": "no sustained drop seen",
+     "events": 0,
+     "full": 0,
+     "seasonal_mean": 0
+    }
+   ]
+  },
+  {
+   "cut": "climate",
+   "label": "Climate",
+   "groups": [
+    {
+     "group": "tropical",
+     "events": 23,
+     "full": 5,
+     "seasonal_mean": 19
+    },
+    {
+     "group": "temperate",
+     "events": 51,
+     "full": 27,
+     "seasonal_mean": 47
+    },
+    {
+     "group": "boreal",
+     "events": 49,
+     "full": 31,
+     "seasonal_mean": 48
+    },
+    {
+     "group": "dry",
+     "events": 7,
+     "full": 6,
+     "seasonal_mean": 7
+    }
+   ]
+  }
+ ],
+ "interval": [
+  {
+   "group": "detected",
+   "events": 59,
+   "median_width": 0.18059999999999998,
+   "median_estimated_drop": 0.2181
+  },
+  {
+   "group": "stopped as too wide",
+   "events": 31,
+   "median_width": 0.2465,
+   "median_estimated_drop": 0.1379
+  }
+ ],
+ "late_onset": {
+  "hansen_lost": 56,
+  "lost": 11
+ },
+ "radar_alone": {
+  "events_lost_but_radar_passed": 8,
+  "nulls_radar_passed": 0
+ },
+ "lost_events": {
+  "n": 61,
+  "cant_tell": 55,
+  "not_real": 6,
+  "estimate_already_over_threshold": 52
+ }
+}
