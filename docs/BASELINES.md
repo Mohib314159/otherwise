@@ -118,7 +118,7 @@ Where more than one data check failed, the item is counted under the first one t
 ## What this does not show
 
 - **Not that the control areas are useless.** Their job is to tell a local event apart from a change across the whole region, such as drought or harvest. The no-change boxes here are forest that stayed forest, so that job was never tested.
-- **Not that a threshold is a good product.** These events are large forest losses and fires, which are easy to see. The simple methods were not tried on floods, crops, construction or small changes, and they never say "can't tell".
+- **Not that a threshold is a good product.** The events are clearings of at least 20 ha that fill most of the box, and fires, which are easy to see. The simple methods were not tried on floods, crops, construction or small changes, and they never say "can't tell".
 - **Not that the control-area estimate is worse.** Without the rules it detects 121/130 with 3/117 false alarms (means), level with the same-month method. On this sample it adds nothing over it either.
 - **Not a fresh test.** The same sample was partly run under an earlier version of the method (`docs/BLIND_VALIDATION_v1.md`), and has now been studied again here. Year-only labels also limit what any method can be blamed for.
 

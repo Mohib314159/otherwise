@@ -32,8 +32,8 @@ areas and fake dates to show how often the method finds effects that are not the
   threshold detects more events than the full method: 121/130 with 3/117 false
   alarms using means, or 120/130 with 1/117 using medians (both are shown),
   against 69/130 with 1/117. Most of the gap is events the full method calls
-  can't tell. The sample has large events and stable controls, so it does not
-  test what the control areas are for: telling an event apart from a region-wide
+  can't tell. The sample has clearings of 20 ha or more, fires, and stable
+  controls, so it does not test what the control areas are for: telling an event apart from a region-wide
   change ([`docs/BASELINES.md`](docs/BASELINES.md),
   [`docs/NEXT_EVALUATION.md`](docs/NEXT_EVALUATION.md)).
 - Live runs on the free tier are a "quick check" (coarser controls), not

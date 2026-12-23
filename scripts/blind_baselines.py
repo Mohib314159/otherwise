@@ -554,8 +554,8 @@ def render(d: dict) -> str:
     w("- **Not that the control areas are useless.** Their job is to tell a local event apart from "
       "a change across the whole region, such as drought or harvest. The no-change boxes here are "
       "forest that stayed forest, so that job was never tested.")
-    w("- **Not that a threshold is a good product.** These events are large forest losses and fires, "
-      "which are easy to see. The simple methods were not tried on floods, crops, construction or "
+    w("- **Not that a threshold is a good product.** The events are clearings of at least 20 ha "
+      "that fill most of the box, and fires, which are easy to see. The simple methods were not tried on floods, crops, construction or "
       "small changes, and they never say \"can't tell\".")
     w(f"- **Not that the control-area estimate is worse.** Without the rules it detects "
       f"{gap['detected']['k']}/{d['n_events']} with {gap['false_alarms']['k']}/{d['n_nulls']} false "
