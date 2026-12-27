@@ -211,10 +211,11 @@ Both runs of a pair start together, on servers with the same settings and the sa
 | Area | Render (0.1 CPU, 512 MB) | AWS `t3.small` (2 vCPU, 2 GB) | Speed-up | Verdict |
 |---|---|---|---|---|
 | Grünheide | 15 min 38 s | 3 min 10 s | 4.9x | REAL on both |
+| Austin | 10 min 42 s | 2 min 55 s | 3.7x | REAL on both |
 
-**Are the results the same?** Same verdict and the same reasons. For Grünheide, 11 numbers differ, all in about the 14th significant digit (largest relative difference 6e-14), which is ordinary rounding between different processors. Everything else is equal exactly, apart from times and dates. Two overlapping halves of one radar pass are averaged, and the audit log names whichever downloaded first as the original; the comparison treats such a pair as the same pair.
+**Are the results the same?** Same verdict and the same reasons. A few numbers differ (11 for Grünheide, 10 for Austin), all in about the 14th significant digit (largest relative difference 9e-14), which is ordinary rounding between different processors. Everything else is equal exactly, apart from times and dates. Two overlapping halves of one radar pass are averaged, and the audit log names whichever downloaded first as the original; the comparison treats such a pair as the same pair.
 
-**Peak memory of the job on AWS:** 394 MB for Grünheide, from the `JobPeakMemoryMB` metric. Render's cannot be read from outside.
+**Peak memory of the job on AWS:** 394 MB for Grünheide and 353 MB for Austin, from the `JobPeakMemoryMB` metric. Render's cannot be read from outside.
 
 **Before the data API fix.** The first attempt at Grünheide used the old code, when every control-area read was falling back to a slow local decode (see `DECISIONS.md`, 2026-12-27). Render stopped at its 40-minute limit, 56 of 225 images into the "sentinel-2 controls" stage. AWS finished that stage 1,131 s after submitting; the run was stopped by hand at about 25 minutes, in the last stage, to install the fix. That improvement came from the fix, not from AWS, so it is not part of the speed-up above.
 

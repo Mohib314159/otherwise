@@ -106,6 +106,111 @@
     "non_numeric": 0,
     "largest_relative": 6.444554503091703e-14
    }
+  },
+  {
+   "case": "austin",
+   "run_id": "64ad9580bb17aebe",
+   "render": {
+    "submitted_at": "2026-12-27T04:28:34Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 641.5,
+    "server_run_s": 612.4,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.8
+     },
+     {
+      "stage": "fetch",
+      "at_s": 6.1
+     },
+     {
+      "stage": "search",
+      "at_s": 11.7
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 17.0
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 256.5
+     },
+     {
+      "stage": "covariates",
+      "at_s": 320.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 330.5
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 555.9
+     },
+     {
+      "stage": "NDVI: placebo",
+      "at_s": 614.9
+     },
+     {
+      "stage": "imagery",
+      "at_s": 620.4
+     },
+     {
+      "stage": "done",
+      "at_s": 641.5
+     }
+    ],
+    "verdict": "REAL"
+   },
+   "ec2_t3_small": {
+    "submitted_at": "2026-12-27T04:28:33Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 175.1,
+    "server_run_s": 165.1,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.5
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 5.7
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 46.7
+     },
+     {
+      "stage": "covariates",
+      "at_s": 57.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 62.1
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 154.6
+     },
+     {
+      "stage": "imagery",
+      "at_s": 170.0
+     },
+     {
+      "stage": "done",
+      "at_s": 175.1
+     }
+    ],
+    "verdict": "REAL"
+   },
+   "differences": {
+    "count": 10,
+    "non_numeric": 0,
+    "largest_relative": 8.779361870859272e-14
+   }
   }
  ]
 }
