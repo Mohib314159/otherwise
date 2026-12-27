@@ -4,6 +4,10 @@ Written for a first deployment ever. Two routes; both are free and both deploy
 automatically when you push to `main` on GitHub. Nothing here costs money, but
 both need an account that only you can create.
 
+There is also a separate deployment on AWS, for faster live runs and results that
+survive a restart. It uses AWS credits, and it is set up and switched on and off from the
+command line: see `docs/AWS.md`. Nothing below depends on it.
+
 ## What gets deployed
 
 One container (see `Dockerfile`) that runs the FastAPI backend and serves the

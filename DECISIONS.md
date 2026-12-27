@@ -2150,3 +2150,29 @@ already a self-contained file, and a server that costs money while idle.
 - **CPU credits "unlimited".** A new t3 has no credits, so "standard" would build the
   image at the 20% baseline. Worst case is about $0.13 an hour in total, server flat out.
 - **The analysis settings are Render's**, so the two deployments run the same configuration.
+
+## 2026-12-27 — SQS evaluated for the job queue, not adopted
+
+**The gap is real.** Live jobs are held in one process's memory. Tested on the AWS server:
+with a run in progress, the app was killed and restarted. The job answered 404 "No such
+job", nothing resumed it, and no result existed. Finished results are not affected.
+
+**What SQS would fix.** A message that is not acknowledged is delivered again, so a new
+server would pick up the interrupted job, and a job that keeps killing the server could be
+parked in a dead-letter queue. The design would suit it: run ids are derived from the
+request and results are write-once, so running a job twice is harmless.
+
+**Why not now.**
+- It moves the queue, not the job's progress. After a restart the page would still ask for
+  a job id the new server has never heard of, so job state would need a shared store too.
+- There is one server running one job at a time. The main strengths of a queue, sharing
+  work between servers and absorbing bursts, do not apply.
+- What it saves is small. A lost run is submitted again with one click; the first one
+  measured on AWS took about 3 minutes. The cost is a heartbeat, a second store, more
+  permissions, and a change to the job path that Render also runs.
+- With one server, a "pending" note in the existing S3 bucket, read at start-up, would
+  recover the same jobs without a new service. That is the smaller step to take first.
+
+**What would change this.** A second worker, or unattended batches (up to 25 areas) that
+nobody is watching. Then the queue, a shared job table and a separate worker should be
+built together, and proved by killing a worker mid-run.

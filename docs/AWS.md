@@ -190,7 +190,7 @@ Sign in to the AWS Management Console and pick the London region (eu-west-2).
 | By use | S3, logs, metrics (and the alarms on them) |
 | Free | VPC, security group, IAM, gateway endpoint, Auto Scaling, CloudFormation |
 
-Prices: TBD.
+List prices in eu-west-2 on 2026-12-27, before tax: `t3.small` $0.0236 an hour, public IPv4 address $0.005 an hour, disk $0.0928 per GB-month (about $0.002 an hour for 16 GB). That is **about $0.03 an hour while the server is on**. If both CPUs run flat out for long enough to use up the free credits, the surplus is $0.05 per vCPU-hour, so the ceiling is about $0.13 an hour. S3, logs and metrics are billed by use on top; at one or two runs a day the stored data is a few megabytes.
 
 The off switch (`ctl.sh off`, `Servers=0`, or the 12:00 UTC schedule) removes the server, its disk and its address. S3 objects and logs stay. The schedule runs once a day, so switch off by hand when you finish.
 
@@ -221,9 +221,12 @@ The benchmark script does not record memory. On AWS it comes from the `JobPeakMe
 
 | Test | Outcome |
 |---|---|
-| Delete the local copy, open the permalink | TBD (measured on AWS) |
-| Replace the server, open the permalink | TBD (measured on AWS) |
-| Upload fails, then succeeds on retry | TBD (measured on AWS) |
+| Delete every local file of a finished live run, then request it | Passed: the result, its frame list and both images came back identical, byte for byte |
+| Replace the whole server (new machine, empty disk), then request it | Passed: the new server had no results folder at all, and served the same bytes in under 2 seconds |
+| Kill the app in the middle of a run | The unfinished run is lost: its job answers 404 and nothing resumes it. See "SQS" in `DECISIONS.md` |
+| Upload fails, then succeeds on retry | Unit tests only (`tests/test_app_runstore.py`); not forced on AWS |
+
+`infra/aws/check_recovery.py` records a hash of everything the site serves for a run and compares it later.
 
 ### (c) Permission tests
 
@@ -237,21 +240,28 @@ It leaves one small object under `runs/permission-check/`, because the role cann
 
 | Test, using the server's role | Outcome |
 |---|---|
-| Write and read under `runs/` | TBD (measured on AWS) |
-| Delete an object | TBD (measured on AWS) |
-| Write outside `runs/`, list the whole bucket | TBD (measured on AWS) |
-| List all buckets, make the bucket public | TBD (measured on AWS) |
-| IAM, EC2, log and parameter reads; starting a server | TBD (measured on AWS) |
-| Metric in another namespace | TBD (measured on AWS) |
+| Write, read and list one run under `runs/` | Allowed |
+| Create a result; replace that same result | Allowed; refused |
+| Delete an object | Refused |
+| Write outside `runs/`, list the whole bucket | Refused |
+| List all buckets, make the bucket public | Refused |
+| List IAM users, list servers, start a server | Refused |
+| Read logs, read a stored parameter | Refused |
+| Publish a metric in another namespace | Refused |
+
+All 16 checks gave the expected answer on 2026-12-27. Without credentials, the bucket answers 403.
 
 ### (d) Network tests
 
-| Test | Outcome |
-|---|---|
-| Site opens from the allowed address | TBD (measured on AWS) |
-| Site does not open from another address | TBD (measured on AWS) |
-| Port 22 is closed | TBD (measured on AWS) |
-| Shell through Systems Manager works | TBD (measured on AWS) |
+`infra/aws/check_network.sh` makes the server connect to its own public address, so the traffic arrives through the security group like anyone else's. "Blocked" only means something beside a control, so it also checks that the same ports answer on the inside, and that port 80 does open when it is allowed.
+
+| Port | Listening on the server | Firewall closed | One address allowed |
+|---|---|---|---|
+| 22 (SSH) | yes | blocked | blocked |
+| 80 (the site) | yes | blocked | open |
+| 443, 7860, 8080 | not tested | blocked | blocked |
+
+The server was managed throughout through Systems Manager with no inbound rule. Not tested: a request from a second address while the first is allowed.
 
 ## Known limits
 
