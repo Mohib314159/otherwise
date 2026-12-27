@@ -7,6 +7,12 @@ WORKDIR /app
 COPY requirements.txt requirements-app.txt ./
 RUN pip install --no-cache-dir -r requirements-app.txt
 
+# Optional S3 run storage (src/app/runstore.py). Off by default, so the Render and
+# Hugging Face images are unchanged; the AWS build passes --build-arg INSTALL_AWS=1.
+ARG INSTALL_AWS=0
+COPY requirements-aws.txt ./
+RUN if [ "$INSTALL_AWS" = "1" ]; then pip install --no-cache-dir -r requirements-aws.txt; fi
+
 COPY src ./src
 COPY web ./web
 COPY showcase ./showcase

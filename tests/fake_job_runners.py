@@ -51,3 +51,11 @@ def checkpoint_forever(req, progress, *, runs_dir, profile):
             f.write("x")
         progress("sentinel-2", i, 100)
     raise AssertionError("should have been cancelled")
+
+
+def store_run(req, progress, *, runs_dir, profile):
+    """A finished run with one sidecar, for the parent to copy to storage."""
+    for name in ("fake-stored.json", "fake-stored_before.png"):
+        with open(os.path.join(runs_dir, name), "w") as f:
+            f.write("{}")
+    return "fake-stored"
