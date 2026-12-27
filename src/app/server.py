@@ -108,13 +108,21 @@ def fetch_case_boundary(case, http=None):
     return _fetch(case, http if http is not None else CachedHTTP())
 
 
-def _find_run(rid: str) -> str | None:
-    """Path of a run's JSON. With S3 storage on, a run missing from this disk is
-    brought back first; a storage outage is a 503, never a false "no such run"."""
+def _local_run(rid: str) -> str | None:
+    """Path of a run's JSON if it is on this disk."""
     for d in (RUNS_DIR, SHOWCASE_DIR):
         p = os.path.join(d, f"{rid}.json")
         if os.path.exists(p):
             return p
+    return None
+
+
+def _find_run(rid: str) -> str | None:
+    """Path of a run's JSON. With S3 storage on, a run missing from this disk is
+    brought back first; a storage outage is a 503, never a false "no such run"."""
+    p = _local_run(rid)
+    if p:
+        return p
     store = get_store()
     if store is not None:
         try:
@@ -123,14 +131,6 @@ def _find_run(rid: str) -> str | None:
         except StoreUnavailable:
             raise HTTPException(503, "Saved results can't be reached right now. Try again shortly.")
     return None
-
-
-def _find_run_or_none(rid: str) -> str | None:
-    """_find_run for callers that can carry on when storage is unreachable."""
-    try:
-        return _find_run(rid)
-    except HTTPException:
-        return None
 
 
 def _showcase_meta(rid: str, run: dict) -> dict:
@@ -275,12 +275,15 @@ def _worker(job_id: str, req: RunRequest):
 
         # Store before reporting "done", so a finished job is a durable one. A failed
         # upload does not fail the run: it is on this disk and is retried.
+        # A job that failed after its verdict was written (e.g. while making thumbnails)
+        # still has a working permalink, so it is stored too.
         stored = None
-        if result is not None and result[0] == "done":
+        finished = result[1] if result is not None and result[0] == "done" else job.get("rid")
+        if finished and os.path.exists(os.path.join(RUNS_DIR, f"{finished}.json")):
             try:
                 store = get_store()
                 if store is not None:
-                    stored = store.publish(result[1], RUNS_DIR)
+                    stored = store.publish(finished, RUNS_DIR)
             except Exception:                    # never leave a finished job "running"
                 traceback.print_exc()
                 stored = False
@@ -325,7 +328,7 @@ def submit(req: RunRequest):
         rid = run_id(req.geojson, req.event_date, req.change_type, int(min(max(req.post_months or 12, 1), 18)))
     else:
         raise HTTPException(400, "Unknown analysis domain")
-    if _find_run_or_none(rid):
+    if _find_run(rid):                     # a storage outage must not start a second run of a stored id
         return {"run_id": rid, "done": True}
     if not LIVE_RUNS_ENABLED:
         raise HTTPException(503, "Live runs are switched off on this deployment; the showcase examples still work.")
@@ -358,7 +361,7 @@ def get_run(rid: str):
 
 @app.get("/api/runs/{rid}/frames")
 def get_frames(rid: str):
-    _find_run_or_none(rid)                 # brings the run's files back if they are only in S3
+    _find_run(rid)                         # brings the run's files back if they are only in S3
     for d in (RUNS_DIR, SHOWCASE_DIR):
         p = os.path.join(d, f"{rid}_frames.json")
         if os.path.exists(p):
@@ -372,7 +375,7 @@ def get_thumb(rid: str, tag: str):
     if tag not in ("before", "after", "change", "changeoverlay") \
             and not _re.fullmatch(r"t\d{1,2}|ctl\d_(before|after)", tag):
         raise HTTPException(404)
-    _find_run_or_none(rid)                 # brings the run's files back if they are only in S3
+    _find_run(rid)                         # brings the run's files back if they are only in S3
     for d in (RUNS_DIR, SHOWCASE_DIR):
         p = os.path.join(d, f"{rid}_{tag}.png")
         if os.path.exists(p):
@@ -398,7 +401,7 @@ def _listed_showcase_index() -> list[dict]:
 def showcase():
     out = []
     for entry in _listed_showcase_index():
-        p = _find_run_or_none(entry["id"])
+        p = _local_run(entry["id"])
         if not p:
             continue
         r = json.load(open(p))
@@ -667,7 +670,7 @@ def _batch_item_status(item: dict) -> dict:
     if it.get("error"):
         it["status"] = "error"
         return it
-    if it.get("done") or (it.get("run_id") and _find_run_or_none(it["run_id"])):
+    if it.get("done") or (it.get("run_id") and _local_run(it["run_id"])):
         it["status"], it["done"] = "done", True
         return it
     job = _jobs.get(it.get("job_id")) if it.get("job_id") else None

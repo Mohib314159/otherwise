@@ -25,6 +25,8 @@ class S3Error(Exception):
         super().__init__(code)
         self.response = {"Error": {"Code": code}}
 
+PNG, PNG_END = b"\x89PNG ", b"IEND\xaeB`\x82"
+
 
 class FakeS3:
     def __init__(self, page_size=1000):
@@ -96,8 +98,8 @@ def runs(tmp_path):
 
 
 def _run_files(rid=RID):
-    return {f"{rid}.json": json.dumps({"id": rid}).encode(), f"{rid}_before.png": b"\x89PNG before",
-            f"{rid}_before.json": b'{"date": "2020-01-01"}', f"{rid}_t0.png": b"\x89PNG t0",
+    return {f"{rid}.json": json.dumps({"id": rid}).encode(), f"{rid}_before.png": PNG + b"before" + PNG_END,
+            f"{rid}_before.json": b'{"date": "2020-01-01"}', f"{rid}_t0.png": PNG + b"t0" + PNG_END,
             f"{rid}_frames.json": b'[{"i": 0}]'}
 
 
@@ -146,11 +148,11 @@ def test_a_failed_sidecar_holds_back_the_result_until_retried(s3, store, runs):
 
 
 def test_a_stored_result_is_never_replaced(s3, store, runs):
-    _write(runs, {f"{RID}.json": b"first"})
+    _write(runs, {f"{RID}.json": b'"first"'})
     assert store.publish(RID, str(runs))
-    _write(runs, {f"{RID}.json": b"second"})
+    _write(runs, {f"{RID}.json": b'"second"'})
     assert store.publish(RID, str(runs)) is True
-    assert s3.objects[f"runs/{RID}/{RID}.json"] == b"first"
+    assert s3.objects[f"runs/{RID}/{RID}.json"] == b'"first"'
     assert store.pending() == 0
 
 
@@ -380,12 +382,94 @@ def test_health_says_nothing_about_storage_when_it_is_off(client, monkeypatch):
     assert "run_storage" not in client.get("/api/health").json()
 
 
-def test_a_second_publish_leaves_every_stored_file_alone(tmp_path):
-    fake = FakeS3()
-    store = runstore.S3RunStore(fake, "b")
-    for body in (b"first", b"second"):
-        (tmp_path / "abc123.json").write_bytes(body)
-        (tmp_path / "abc123_before.png").write_bytes(body)
-        assert store.publish("abc123", str(tmp_path)) is True
-    assert {store._s3.get_object(Bucket="b", Key=f"runs/abc123/{n}")["Body"].read()
-            for n in ("abc123.json", "abc123_before.png")} == {b"first"}
+def test_a_second_publish_leaves_every_stored_file_alone(s3, store, runs):
+    first = _write(runs, _run_files())
+    assert store.publish(RID, str(runs)) is True
+    _write(runs, {f"{RID}.json": b'{"id": "second"}', f"{RID}_t0.png": PNG + b"second" + PNG_END})
+    assert store.publish(RID, str(runs)) is True
+    assert s3.objects == {f"runs/{RID}/{n}": b for n, b in first.items()}
+
+
+# ---- faults found in review, 2026-12-27 -------------------------------------
+
+def test_a_half_written_result_is_never_stored(s3, store, runs):
+    """It could not be replaced afterwards: a stored result is immutable."""
+    _write(runs, {**_run_files(), f"{RID}.json": b'{"id": "abc1'})
+    assert store.backfill(str(runs)) == 0
+    assert s3.objects == {} and store.pending() == 0
+
+
+def test_a_half_written_image_is_left_out(s3, store, runs):
+    _write(runs, {**_run_files(), f"{RID}_t0.png": PNG + b"cut of"})
+    assert store.publish(RID, str(runs)) is True
+    assert f"runs/{RID}/{RID}_t0.png" not in s3.objects and f"runs/{RID}/{RID}.json" in s3.objects
+
+
+def test_after_a_failed_read_the_next_ones_fail_at_once(s3, runs):
+    clock = Clock()
+    store = S3RunStore(s3, "bucket", clock=clock)
+    s3.down = True
+    for rid in ("aaa", "bbb", "ccc"):
+        with pytest.raises(StoreUnavailable):
+            store.restore(rid, str(runs))
+    assert len(s3.calls) == 1
+    s3.down, clock.now = False, clock.now + runstore.DOWN_TTL_S + 1
+    assert store.restore("bbb", str(runs)) is False           # asked again, and answered
+
+
+def test_requests_waiting_on_s3_cannot_fill_the_thread_pool(s3, store, runs, monkeypatch):
+    monkeypatch.setattr(runstore, "READER_WAIT_S", 0.05)
+    s3.list_delay = 1.0
+    out = []
+
+    def go(i):
+        t0 = time.monotonic()
+        try:
+            store.restore(f"id{i}", str(runs))
+        except StoreUnavailable:
+            out.append(time.monotonic() - t0)
+
+    threads = [threading.Thread(target=go, args=(i,)) for i in range(runstore.MAX_READERS + 5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert len(out) == 5 and max(out) < 0.9
+
+
+def test_an_outage_on_submit_does_not_start_a_second_run_of_a_stored_id(client, s3, store, runs, monkeypatch):
+    rid = run_id(POLYGON, "2023-01-01", "clearing", 12)
+    _only_in_s3(store, runs, rid)
+    started = []
+    monkeypatch.setattr(server, "_worker", lambda *a: started.append(a))
+    s3.down = True
+    r = client.post("/api/run", json={"geojson": POLYGON, "event_date": "2023-01-01",
+                                      "change_type": "clearing", "post_months": 12})
+    assert r.status_code == 503 and started == []
+
+
+@pytest.mark.parametrize("path", ["/frames", "/before.png"])
+def test_images_say_so_when_storage_is_down(client, s3, path):
+    s3.down = True
+    assert client.get(f"/api/runs/{RID}{path}").status_code == 503
+
+
+def test_a_job_that_fails_after_its_verdict_is_still_stored(client, s3, runs, monkeypatch):
+    monkeypatch.setattr(server, "JOB_POLL_S", 0.05)
+    monkeypatch.setattr(server, "JOB_RUNNER", "tests.fake_job_runners:store_run_then_fail")
+    job_id = os.urandom(6).hex()
+    server._jobs[job_id] = {"status": "queued", "stage": "queued", "done": 0, "total": 1,
+                            "rid": "fake-stored", "created": time.time()}
+    server._worker(job_id, server.RunRequest(geojson={"type": "Polygon"}, event_date="2020-01-01"))
+    assert server._jobs.pop(job_id)["status"] == "error"
+    assert "runs/fake-stored/fake-stored.json" in s3.objects
+
+
+def test_no_credentials_at_startup_is_an_error_not_a_dead_store(monkeypatch):
+    boto3 = pytest.importorskip("boto3")
+    monkeypatch.setenv("APP_RUNS_S3_BUCKET", "b")
+    monkeypatch.setattr(runstore, "CREDENTIALS_WAIT_S", 0.0)
+    monkeypatch.setattr(runstore, "_store", None)
+    monkeypatch.setattr(boto3.Session, "get_credentials", lambda self: None)
+    with pytest.raises(RuntimeError, match="no AWS credentials"):
+        runstore.get_store()

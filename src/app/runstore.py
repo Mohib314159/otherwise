@@ -25,6 +25,7 @@ no keys to configure here, and none should be added.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -39,6 +40,12 @@ _CONTENT_TYPES = {".json": "application/json", ".png": "image/png"}
 MISS_TTL_S = 30.0          # how long "S3 does not have it" is remembered
 MAX_MISSES = 2048
 RETRY_S = 60.0
+# Requests share one 40-thread pool, so waiting on S3 must never be able to fill it.
+DOWN_TTL_S = 15.0          # after a failed read, how long to answer "unavailable" at once
+MAX_READERS = 16           # requests inside restore() at a time, working or waiting
+READER_WAIT_S = 2.0
+CREDENTIALS_WAIT_S = 10.0
+_PNG_END = b"IEND\xaeB`\x82"
 
 
 class StoreUnavailable(RuntimeError):
@@ -53,6 +60,18 @@ def _code(e: Exception) -> str:
     """The S3 error code of a botocore ClientError, or the exception's type name."""
     resp = getattr(e, "response", None) or {}
     return str((resp.get("Error") or {}).get("Code") or type(e).__name__)
+
+
+def _complete(name: str, body: bytes) -> bool:
+    """Was this file fully written? A process can be killed halfway through one, and
+    what is stored can never be replaced."""
+    if name.endswith(".png"):
+        return body.endswith(_PNG_END)
+    try:
+        json.loads(body)
+        return True
+    except ValueError:
+        return False
 
 
 def run_files(runs_dir: str, rid: str) -> list[str]:
@@ -78,6 +97,8 @@ class S3RunStore:
         self._misses: dict[str, float] = {}
         self._pending: set[str] = set()
         self._retrier: threading.Thread | None = None
+        self._readers = threading.BoundedSemaphore(MAX_READERS)
+        self._down_at: float | None = None
 
     # ---- keys ----
     def _dir(self, rid: str) -> str:
@@ -99,13 +120,26 @@ class S3RunStore:
             names = run_files(runs_dir, rid)
             if not names:
                 return False
+            files = {}
+            for name in names:
+                with open(os.path.join(runs_dir, name), "rb") as f:
+                    files[name] = f.read()
+            broken = [n for n in names if not _complete(n, files[n])]
+            if names[-1] in broken:
+                _log(f"{rid} was not fully written; not stored")
+                with self._lock:
+                    self._pending.discard(rid)
+                return False
+            if broken:
+                _log(f"{rid}: storing without unfinished files {broken}")
+                names = [n for n in names if n not in broken]
             if names[-1] in self._list(rid):
                 _log(f"{rid} was already stored; the stored files are kept")
             else:
                 for name in names[:-1]:
-                    self._put(rid, runs_dir, name)
+                    self._put(rid, name, files[name])
                 try:
-                    self._put(rid, runs_dir, names[-1], IfNoneMatch="*")
+                    self._put(rid, names[-1], files[names[-1]], IfNoneMatch="*")
                 except Exception as e:
                     if _code(e) not in ("PreconditionFailed", "412"):
                         raise
@@ -121,9 +155,7 @@ class S3RunStore:
             self._misses.pop(rid, None)
         return True
 
-    def _put(self, rid: str, runs_dir: str, name: str, **extra) -> None:
-        with open(os.path.join(runs_dir, name), "rb") as f:
-            body = f.read()
+    def _put(self, rid: str, name: str, body: bytes, **extra) -> None:
         self._s3.put_object(Bucket=self.bucket, Key=self._dir(rid) + name, Body=body,
                             ContentType=_CONTENT_TYPES[os.path.splitext(name)[1]], **extra)
 
@@ -137,12 +169,27 @@ class S3RunStore:
             return False
         if self._recent_miss(rid):
             return False
+        self._fail_fast()
+        if not self._readers.acquire(timeout=READER_WAIT_S):
+            raise StoreUnavailable("too many requests are waiting on S3")
+        try:
+            return self._restore(rid, runs_dir)
+        finally:
+            self._readers.release()
+
+    def _fail_fast(self) -> None:
+        with self._lock:
+            if self._down_at is not None and self._clock() - self._down_at < DOWN_TTL_S:
+                raise StoreUnavailable("S3 did not answer a moment ago")
+
+    def _restore(self, rid: str, runs_dir: str) -> bool:
         with self._rid_lock(rid):
             main = f"{rid}.json"
             if os.path.exists(os.path.join(runs_dir, main)):       # another request got here first
                 return True
             if self._recent_miss(rid):
                 return False
+            self._fail_fast()                                      # it failed while this one waited
             try:
                 names = self._list(rid)
                 if main not in names:
@@ -153,6 +200,8 @@ class S3RunStore:
                     self._get(rid, runs_dir, name)
             except Exception as e:
                 _log(f"could not read {rid} ({_code(e)})")
+                with self._lock:
+                    self._down_at = self._clock()
                 raise StoreUnavailable(_code(e)) from e
         _log(f"restored {rid} ({len(names)} files)")
         return True
@@ -267,7 +316,15 @@ def get_store() -> S3RunStore | None:
         if _store is None or _store.bucket != bucket:
             import boto3                                   # only ever imported when S3 is on
             from botocore.config import Config
-            client = boto3.client("s3", config=Config(
-                connect_timeout=3, read_timeout=10, retries={"max_attempts": 3, "mode": "standard"}))
+            session = boto3.Session()
+            # A client made before the credentials are readable stays without them for
+            # good. Better to fail at startup, where the container is restarted.
+            deadline = time.monotonic() + CREDENTIALS_WAIT_S
+            while session.get_credentials() is None:
+                if time.monotonic() > deadline:
+                    raise RuntimeError("APP_RUNS_S3_BUCKET is set but no AWS credentials were found")
+                time.sleep(0.5)
+            client = session.client("s3", config=Config(
+                connect_timeout=2, read_timeout=5, retries={"total_max_attempts": 2, "mode": "standard"}))
             _store = S3RunStore(client, bucket, os.environ.get("APP_RUNS_S3_PREFIX", "runs/"))
         return _store
