@@ -106,7 +106,8 @@ python -m scripts.air_power --seeds 30 --effect -6
 python -m scripts.air_known_answers  # writes the air known-answer table after live runs
 ```
 
-Deployment (Hugging Face Spaces or Render, free tiers) is in `DEPLOY.md`.
+Deployment (Hugging Face Spaces or Render) is in `DEPLOY.md`; a separate AWS deployment
+with stored live results is in `docs/AWS.md`.
 
 ## Saved copy (no server)
 

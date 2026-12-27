@@ -1,0 +1,111 @@
+{
+ "date": "2026-12-27",
+ "note": "Same code for the data reads and the same settings on both. Both started together, no stored result, empty satellite cache on each. wall_s is submit to done as seen by a client polling every 5 s; server_run_s is the server's own timer.",
+ "runs": [
+  {
+   "case": "grunheide",
+   "run_id": "69d614750666a947",
+   "render": {
+    "submitted_at": "2026-12-27T04:12:53Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 938.0,
+    "server_run_s": 905.4,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 2.0
+     },
+     {
+      "stage": "search",
+      "at_s": 12.7
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 23.7
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 191.1
+     },
+     {
+      "stage": "covariates",
+      "at_s": 360.4
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 448.0
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 610.3
+     },
+     {
+      "stage": "VH: fitting",
+      "at_s": 740.8
+     },
+     {
+      "stage": "VH: placebo",
+      "at_s": 836.7
+     },
+     {
+      "stage": "imagery",
+      "at_s": 916.5
+     },
+     {
+      "stage": "done",
+      "at_s": 938.0
+     }
+    ],
+    "verdict": "REAL"
+   },
+   "ec2_t3_small": {
+    "submitted_at": "2026-12-27T04:12:52Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 189.8,
+    "server_run_s": 180.1,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.5
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 5.6
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 36.3
+     },
+     {
+      "stage": "covariates",
+      "at_s": 67.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 82.4
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 154.0
+     },
+     {
+      "stage": "imagery",
+      "at_s": 184.7
+     },
+     {
+      "stage": "done",
+      "at_s": 189.8
+     }
+    ],
+    "verdict": "REAL"
+   },
+   "differences": {
+    "count": 11,
+    "non_numeric": 0,
+    "largest_relative": 6.444554503091703e-14
+   }
+  }
+ ]
+}
