@@ -7,6 +7,7 @@ with an access error; any other failure does not count as proof. Exits 1 on a mi
 """
 import os
 import sys
+import urllib.request
 import uuid
 
 import boto3
@@ -32,6 +33,14 @@ def check(name, allowed, call):
     print(f"{'ok  ' if ok else 'FAIL'} {got:<10} {name}")
 
 
+def metadata(path, method="GET", **headers):
+    req = urllib.request.Request(f"http://169.254.169.254/latest/{path}", method=method, headers=headers)
+    return urllib.request.urlopen(req, timeout=5).read().decode()
+
+
+# a real image id, because AWS rejects a made-up one before it looks at permissions
+token = metadata("api/token", "PUT", **{"X-aws-ec2-metadata-token-ttl-seconds": "60"})
+image = metadata("meta-data/ami-id", **{"X-aws-ec2-metadata-token": token})
 metric = [{"MetricName": "PermissionCheck", "Value": 1}]
 print("role:", boto3.client("sts").get_caller_identity()["Arn"].split("/")[1])
 check("write a result", True, lambda: s3.put_object(Bucket=BUCKET, Key=key, Body=b"{}", IfNoneMatch="*"))
@@ -44,7 +53,7 @@ check("list all buckets", False, lambda: s3.list_buckets())
 check("make the bucket public", False, lambda: s3.delete_public_access_block(Bucket=BUCKET))
 check("list IAM users", False, lambda: iam.list_users())
 check("list servers", False, lambda: ec2.describe_instances())
-check("start a server", False, lambda: ec2.run_instances(ImageId="ami-00000000000000000", MinCount=1, MaxCount=1))
+check("start a server", False, lambda: ec2.run_instances(ImageId=image, MinCount=1, MaxCount=1, DryRun=True))
 check("read logs", False, lambda: logs.describe_log_groups())
 check("metric in another namespace", False, lambda: cw.put_metric_data(Namespace="SomethingElse", MetricData=metric))
 check("read a stored parameter", False, lambda: ssm.get_parameter(Name="/anything"))

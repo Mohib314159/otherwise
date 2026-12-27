@@ -16,8 +16,10 @@ export AWS_PAGER=""
 a() { aws --profile "$PROFILE" --region "$REGION" "$@"; }
 out() { a cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
 group() { out $APP GroupName; }
-server() { a autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$(group)" \
-  --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`].InstanceId | [0]' --output text; }
+# by tag, not by stack output: outputs only exist once the stack has finished, and a
+# server that is still building is the one you most want to look at
+server() { a ec2 describe-instances --filters Name=tag:app,Values=otherwise Name=instance-state-name,Values=running \
+  --query 'sort_by(Reservations[].Instances[], &LaunchTime)[-1].InstanceId' --output text; }
 # update one parameter, keep the rest
 set_param() {
   local keep=() k
@@ -33,6 +35,8 @@ need_free_plan() {
   [ "$plan" = FREE ] || { echo "account plan is $plan, not FREE: stopping" >&2; exit 1; }
 }
 
+# a function, so bash reads the whole file first and editing it mid-run is harmless
+main() {
 case "${1:-}" in
   deploy)
     need_free_plan
@@ -73,3 +77,5 @@ case "${1:-}" in
     echo "server and network deleted; results are still in $(out $DATA BucketName)" ;;
   *) sed -n '2,8p' "$0"; exit 1 ;;
 esac
+}
+main "$@"; exit
