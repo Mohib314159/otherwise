@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
@@ -223,6 +224,18 @@ def _use_remote(cfg, prov, require_zone0, sensor: str = "S2") -> bool:
             and getattr(prov, "name", "") == "planetary-computer")
 
 
+_fallbacks_seen: set[str] = set()
+
+
+def _log_fallback(sensor: str, e: Exception) -> None:
+    """Falling back is correct but about 40 times slower, so say so, once per reason."""
+    reason = f"{sensor}: {str(e)[:300]}"
+    if reason not in _fallbacks_seen:
+        _fallbacks_seen.add(reason)
+        print(f"fetch: donor reads through the data API failed, reading locally ({reason})",
+              file=sys.stderr, flush=True)
+
+
 def _s1_remote_or_local(sc, zones, sign, res=None, require_zone0=False):
     """One donor-group S1 RTC scene via the data API (one request: VV and VH as
     fixed-scale dB, averaged back in linear power), falling back to the local
@@ -230,7 +243,8 @@ def _s1_remote_or_local(sc, zones, sign, res=None, require_zone0=False):
     from . import remote_s1, remote_s2
     try:
         return remote_s1.process_scene_remote(sc, zones, sign, res=res)
-    except remote_s2.RemoteError:
+    except remote_s2.RemoteError as e:
+        _log_fallback("S1", e)
         return s1mod.process_scene(sc, zones, sign, res=res, require_zone0=require_zone0)
 
 
@@ -245,7 +259,8 @@ def _s2_remote_or_local(sc, zones, sign, res=None, require_zone0=False):
             nbr = remote_s2.fetch_scene_cells(sc, zones.epsg, zones.polygons, res, index="NBR", zones=zones)
             o.values["NBR"] = nbr.values["NBR"]
         return o, r
-    except remote_s2.RemoteError:
+    except remote_s2.RemoteError as e:
+        _log_fallback("S2", e)
         return s2mod.process_scene(sc, zones, sign, res=res, require_zone0=require_zone0)
 
 

@@ -28,25 +28,21 @@ float32 rounding. NB: with the 60 m window snap, the local 40 m read usually
 does NOT hit the 40 m overview (window px / 4 is not integral), so both sides
 nearest-sample native 10 m pixels; that is why a local read costs ~9-10 s CPU.
 
-Wire format. titiler returns float64 uncompressed GeoTIFF for an expression
-(12 MB for a 4-band ring window), and has no dtype option. So each index is
-sent as a 16-bit code split into two uint8 PNG bands (hi, lo), with
-`rescale=0,255` making the uint8 cast an identity:
-    code = floor((v + 1) * SCALE + 0.5) + 1   usable pixel      (1 .. 2*SCALE + 1)
-    code = CODE_UNDEF                         clear, index undefined (a + b <= 0)
-    code = CODE_CLOUD                         not clear (SCL not in 4/5/6)
-    code = CODE_MASKED (0)                    written by the server itself
-Quantisation step 1/SCALE = 3.1e-5 in index units.
+Wire format. One PNG of raw uint16 DN: the bands the indices need plus SCL,
+sampled on the output grid by the server. Until 2026-12 the server also did the
+arithmetic, through an `expression`; the API now refuses expressions over 384
+characters and ours were 568 to 2,073, so every scene fell back to a slow local
+read. `index_from_dn` is that same arithmetic, moved here, including its 16-bit
+rounding (step 1/SCALE = 3.1e-5 in index units), so values are the ones the
+expression gave. tests/test_remote_s2.py keeps the old expression as the reference.
 
-The one known deviation from the local path: the PC data API masks a pixel
-when ANY asset in the expression has DN 0 (ESA's L2A NO_DATA value) and
-writes 0 to every output band there; overriding `nodata` does not turn this
-off (measured). Such pixels decode as "not clear, no value". The local path
-treats DN 0 as data (NDVI = +-1 when one band is 0), so the two differ only
-on those pixels: swath edges (not clear either way) and, in pre-04.00
-baselines, zero-clipped dark pixels. See scripts/bench_remote_s2.py. PNG allows at most four
-bands, so a request carries at most two indices (the controls only ever need
-the run's primary index, plus NDVI for the donor despike).
+A pixel with DN 0 in ANY band of the request (ESA's L2A NO_DATA value) counts as
+"not clear, no value". The server's mask did this and it is kept as a rule here.
+The local path treats DN 0 as data (NDVI = +-1 when one band is 0), so the two
+differ only on those pixels: swath edges (not clear either way) and, in pre-04.00
+baselines, zero-clipped dark pixels. See scripts/bench_remote_s2.py. PNG allows at
+most four bands, so a request carries at most two indices (the controls only ever
+need the run's primary index, plus NDVI for the donor despike).
 """
 from __future__ import annotations
 
@@ -63,67 +59,42 @@ from .s2 import CLEAR_MIN, DN_OFFSET, SCL_CLEAR, needs_offset
 PC_DATA = "https://planetarycomputer.microsoft.com/api/data/v1"
 COLLECTION = "sentinel-2-l2a"
 SCALE = 32000.0
-CODE_UNDEF = 65534
-CODE_CLOUD = 65535
-CODE_MASKED = 0
-MAX_INDICES = 2                    # 2 PNG bands each; PNG caps at 4 bands
+MAX_INDICES = 2                    # with SCL that is at most 4 bands, PNG's limit
 # (a, b) for (a - b) / (a + b), as in s2.indices_from_bands
 INDEX_BANDS = {"NDVI": ("B08", "B04"), "NDWI": ("B03", "B08"), "NBR": ("B08", "B12")}
 RETRY_STATUS = {408, 425, 429, 500, 502, 503, 504}
 
 
-# --- expression builder (pure; unit-tested) ----------------------------------
+# --- the arithmetic (pure; unit-tested) ---------------------------------------
 
-def band_term(asset: str, baseline: str | None) -> str:
-    """DN of `asset` as the local path sees it, as a numexpr term.
-
-    With the Baseline-04 offset the local code does clip(DN - 1000, 0); float
-    literals keep numexpr out of integer arithmetic on uint16."""
-    v = f"{asset}_b1"
-    if needs_offset(baseline):
-        off = f"{DN_OFFSET:.1f}"
-        return f"where({v}>{off},{v}-{off},0.0)"
-    return f"({v}*1.0)"
-
-
-def clear_term() -> str:
-    return "(" + "|".join(f"(SCL_b1=={c})" for c in SCL_CLEAR) + ")"
-
-
-def code_term(index: str, baseline: str | None) -> str:
-    """16-bit code for one index (see module docstring)."""
-    a_name, b_name = INDEX_BANDS[index]
-    a, b = band_term(a_name, baseline), band_term(b_name, baseline)
-    den = f"({a}+{b})"
-    val = f"floor((({a}-{b})/{den}+1.0)*{SCALE:.1f}+1.5)"
-    return f"where({clear_term()},where({den}>0,{val},{CODE_UNDEF:.1f}),{CODE_CLOUD:.1f})"
-
-
-def build_expression(baseline: str | None, indices=("NDVI",)) -> str:
-    """Two bands per index: hi byte, lo byte of the code."""
+def assets_for(indices) -> list[str]:
+    """Bands to request, SCL last."""
     indices = tuple(indices)
     if not 1 <= len(indices) <= MAX_INDICES:
         raise ValueError(f"1..{MAX_INDICES} indices per request, got {indices}")
-    parts = []
+    return list(dict.fromkeys(b for i in indices for b in INDEX_BANDS[i])) + ["SCL"]
+
+
+def _dn(dn: np.ndarray, baseline: str | None) -> np.ndarray:
+    """DN as the local path sees it: clip(DN - 1000, 0) from Baseline 04.00."""
+    v = dn.astype("float64")
+    return np.where(v > DN_OFFSET, v - DN_OFFSET, 0.0) if needs_offset(baseline) else v
+
+
+def index_from_dn(bands: dict, baseline: str | None, indices):
+    """([index values, float64, NaN where unusable], clear bool) from raw DN by asset."""
+    masked = np.zeros(bands["SCL"].shape, dtype=bool)
+    for dn in bands.values():
+        masked |= dn == 0
+    clear = np.isin(bands["SCL"], SCL_CLEAR) & ~masked
+    out = []
     for i in indices:
-        q = code_term(i, baseline)
-        hi = f"floor({q}/256.0)"
-        parts += [hi, f"{q}-{hi}*256.0"]
-    return ";".join(parts)
-
-
-def decode_codes(hi: np.ndarray, lo: np.ndarray):
-    """(index value float64 with NaN where unusable, clear bool)."""
-    q = hi.astype(np.int32) * 256 + lo.astype(np.int32)
-    clear = (q != CODE_CLOUD) & (q != CODE_MASKED)
-    ok = (q >= 1) & (q <= int(2 * SCALE) + 1)
-    v = np.where(ok, (q - 1) / SCALE - 1.0, np.nan)
-    return v, clear
-
-
-def encode_value(v):
-    """Reference encoder (what the server expression computes), for tests."""
-    return np.floor((np.asarray(v, dtype="float64") + 1.0) * SCALE + 0.5) + 1
+        a, b = (_dn(bands[n], baseline) for n in INDEX_BANDS[i])
+        den = a + b
+        with np.errstate(invalid="ignore", divide="ignore"):
+            v = np.floor(((a - b) / den + 1.0) * SCALE + 0.5) / SCALE - 1.0
+        out.append(np.where(clear & (den > 0), v, np.nan))
+    return out, clear
 
 
 def output_grid(bounds, res_m: float, native_m: float = 10.0) -> tuple[int, int]:
@@ -157,12 +128,11 @@ def bbox_url(bounds, width: int, height: int, fmt: str = "png", base: str = PC_D
     return f"{base}/item/bbox/{minx:.3f},{miny:.3f},{maxx:.3f},{maxy:.3f}/{width}x{height}.{fmt}"
 
 
-def request_params(item_id: str, epsg: int, expression: str, n_bands: int) -> list[tuple[str, str]]:
-    p = [("collection", COLLECTION), ("item", item_id), ("expression", expression),
-         ("coord_crs", f"epsg:{epsg}"), ("dst_crs", f"epsg:{epsg}"),
-         ("resampling", "nearest"), ("return_mask", "false")]
-    p += [("rescale", "0,255")] * n_bands
-    return p
+def request_params(collection: str, item_id: str, epsg: int, assets) -> list[tuple[str, str]]:
+    """Raw values of `assets`, one output band each, nearest-sampled in the scene's CRS."""
+    return ([("collection", collection), ("item", item_id)] + [("assets", a) for a in assets]
+            + [("asset_as_band", "true"), ("coord_crs", f"epsg:{epsg}"), ("dst_crs", f"epsg:{epsg}"),
+               ("resampling", "nearest"), ("return_mask", "false")])
 
 
 # --- zonal reduction (pure) ---------------------------------------------------
@@ -238,7 +208,7 @@ def get_bytes(url: str, params, timeout: float = 120.0, retries: int = 4,
     raise RemoteError(f"gave up after {retries + 1} attempts: {statuses}")
 
 
-def decode_png(content: bytes) -> np.ndarray:
+def decode_image(content: bytes) -> np.ndarray:
     from rasterio.io import MemoryFile
     with MemoryFile(content) as mf, mf.open() as ds:
         return ds.read()
@@ -302,19 +272,15 @@ def fetch_scene_cells(item, area_epsg: int, cells: list, res_m: float = 40.0,
     if bounds is None:
         raise RemoteError("window is outside the scene's tile")
     w, h = output_grid(bounds, res_m, 10.0)
-    expr = build_expression(baseline, indices)
+    assets = assets_for(indices)
     content, attempts, statuses = get_bytes(bbox_url(bounds, w, h, "png", base),
-                                            request_params(item_id, epsg, expr, 2 * len(indices)),
+                                            request_params(COLLECTION, item_id, epsg, assets),
                                             timeout=timeout, retries=retries)
     t_net = time.perf_counter() - t0
-    stack = decode_png(content)
-    if stack.shape != (2 * len(indices), h, w):
-        raise RemoteError(f"expected {(2 * len(indices), h, w)}, got {stack.shape}")
-    vals, clear = [], None
-    for k in range(len(indices)):
-        v, c = decode_codes(stack[2 * k], stack[2 * k + 1])
-        vals.append(v)
-        clear = c if clear is None else clear
+    stack = decode_image(content)
+    if stack.shape != (len(assets), h, w) or stack.dtype != np.uint16:
+        raise RemoteError(f"expected uint16 {(len(assets), h, w)}, got {stack.dtype} {stack.shape}")
+    vals, clear = index_from_dn(dict(zip(assets, stack)), baseline, indices)
     if true_grid:
         tr = Affine((bounds[2] - bounds[0]) / w, 0.0, bounds[0], 0.0, -(bounds[3] - bounds[1]) / h, bounds[3])
     else:

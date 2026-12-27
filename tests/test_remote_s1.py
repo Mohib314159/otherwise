@@ -1,9 +1,7 @@
 """Server-side S1 RTC donor reads (src/app/remote_s1.py) and their wiring. No network.
 
-The titiler expression is numexpr, which parses with Python's grammar, so it is
-evaluated here with numpy bound to the same names and checked against the
-local path in s1.py (mean in linear power, then dB; RATIO = VH_dB - VV_dB;
-validity = finite, > 0, not nodata in both polarisations).
+The local path in s1.py is the reference: mean in linear power, then dB; RATIO =
+VH_dB - VV_dB; a pixel is valid when finite, > 0 and not nodata in both polarisations.
 """
 import types
 from datetime import datetime, timezone
@@ -18,20 +16,6 @@ from src.app.providers import Scene
 from src.app.s1 import VALID_MIN, to_db
 
 
-def _eval(expr, bands):
-    env = {f"{k}_b1": v for k, v in bands.items()}
-    env.update(where=np.where, floor=np.floor, log10=np.log10)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return [np.asarray(eval(p, {"__builtins__": {}}, env), dtype="float64") for p in expr.split(";")]
-
-
-def _server(bands):
-    """What the server returns: codes as uint8 hi/lo, with its nodata mask (0 in all bands)."""
-    parts = _eval(R1.build_expression(), bands)
-    masked = (bands["vv"] == -32768) | (bands["vh"] == -32768)
-    return [np.where(masked, 0, p).astype("uint8") for p in parts]
-
-
 def _gamma0(seed=0, shape=(20, 20)):
     rng = np.random.default_rng(seed)
     vv = (10 ** rng.uniform(-3, 0.5, shape)).astype("float32")      # -30 .. +5 dB
@@ -40,28 +24,21 @@ def _gamma0(seed=0, shape=(20, 20)):
     return vv, vh
 
 
-def test_codes_round_trip_linear_power_within_quantisation():
-    db = np.array([-79.9, -35.0, -12.3456, 0.0, 7.5, 49.9])
-    lin, ok = R1.decode_codes(*(np.divmod(R1.encode_db(db), 256)))
-    assert ok.all()
-    assert np.max(np.abs(to_db(lin) - db)) <= 0.5 / R1.SCALE + 1e-9      # ~0.001 dB
+def _ok(a):
+    return np.isfinite(a) & (a > 0) & (a != -32768)
 
 
-def test_expression_matches_local_validity_and_values():
+def test_validity_and_values_match_the_local_read():
     vv, vh = _gamma0()
-    hv, lv, hh, lh = _server({"vv": vv, "vh": vh})
-    lin_vv, ok_vv = R1.decode_codes(hv, lv)
-    lin_vh, ok_vh = R1.decode_codes(hh, lh)
-    local_valid = (np.isfinite(vv) & (vv > 0) & (vv != -32768)) & (np.isfinite(vh) & (vh > 0) & (vh != -32768))
-    assert np.array_equal(ok_vv & ok_vh, local_valid)
-    m = local_valid
-    assert np.max(np.abs(to_db(lin_vv[m]) - to_db(vv[m].astype(float)))) <= 0.5 / R1.SCALE + 1e-4
+    for raw in (vv, vh):
+        lin, ok = R1.power_from_raw(raw)
+        assert np.array_equal(ok, _ok(raw)) and np.array_equal(np.isfinite(lin), ok)
+        # rounded to the fixed dB scale the server used to send, and no further
+        assert np.max(np.abs(to_db(lin[ok]) - to_db(raw[ok].astype(float)))) <= 0.5 / R1.SCALE + 1e-9
 
 
 def test_out_of_range_db_is_clipped_not_dropped():
-    bands = {"vv": np.array([1e-12, 1e7], dtype="float64"), "vh": np.array([1.0, 1.0])}
-    hv, lv, _, _ = _eval(R1.build_expression(), bands)
-    lin, ok = R1.decode_codes(hv.astype("uint8"), lv.astype("uint8"))
+    lin, ok = R1.power_from_raw(np.array([1e-12, 1e7]))
     assert ok.all()
     assert to_db(lin)[0] == pytest.approx(R1.DB_MIN) and to_db(lin)[1] == pytest.approx(R1.DB_MAX)
 
@@ -70,9 +47,7 @@ def test_reduce_linear_means_in_linear_then_db_like_s1():
     vv, vh = _gamma0(1)
     zones = Zones([box(0, 0, 400, 800), box(400, 0, 800, 800)], 32630, (0.0, 0.0, 800.0, 800.0))
     labels = labels_for(zones, remote_s2.label_transform(zones.bounds, 40.0), vv.shape)
-    hv, lv, hh, lh = _server({"vv": vv, "vh": vh})
-    lin_vv, ok_vv = R1.decode_codes(hv, lv)
-    lin_vh, ok_vh = R1.decode_codes(hh, lh)
+    (lin_vv, ok_vv), (lin_vh, ok_vh) = R1.power_from_raw(vv), R1.power_from_raw(vh)
     out, vf, n_px = R1.reduce_linear({"VV": lin_vv, "VH": lin_vh}, ok_vv & ok_vh, labels, 2)
     valid = np.isfinite(vv) & (vv > 0) & (vv != -32768) & np.isfinite(vh) & (vh > 0)
     for pol, arr in (("VV", vv), ("VH", vh)):
@@ -92,11 +67,24 @@ def test_valid_min_masks_cells():
     assert out["VV"][0] == 0.0 and np.isnan(out["VV"][1]) and np.isnan(out["RATIO"][1])
 
 
-def test_expression_uses_both_assets_and_four_bands():
-    e = R1.build_expression()
-    assert e.count(";") == 3 and "vv_b1" in e and "vh_b1" in e
-    p = R1.request_params("S1X_rtc", 32630, e, 4)
-    assert ("collection", "sentinel-1-rtc") in p and [v for k, v in p if k == "rescale"] == ["0,255"] * 4
+def test_fetch_asks_for_both_raw_bands_as_float(monkeypatch):
+    from rasterio.io import MemoryFile
+    zones = Zones([box(0, 0, 800, 800)], 32630, (0.0, 0.0, 800.0, 800.0))
+    seen = {}
+
+    def fake(url, params, timeout, retries):
+        seen.update(url=url, params=params)
+        with MemoryFile() as mf:
+            with mf.open(driver="GTiff", count=2, height=20, width=20, dtype="float32") as ds:
+                ds.write(np.stack([np.full((20, 20), 0.1), np.full((20, 20), 0.01)]).astype("float32"))
+            return mf.read(), 1, [200]
+    monkeypatch.setattr(R1, "get_bytes", fake)
+    sc = R1.fetch_scene_cells({"id": "X", "properties": {"proj:epsg": 32630}, "assets": {}}, 32630,
+                              zones.polygons, 40.0, zones=zones)
+    assert seen["url"].endswith("/20x20.tif") and [v for k, v in seen["params"] if k == "assets"] == ["vv", "vh"]
+    assert ("collection", "sentinel-1-rtc") in seen["params"]
+    assert not any(k == "expression" for k, _ in seen["params"])
+    assert sc.values["VV"][0] == pytest.approx(-10, abs=2e-3) and sc.values["RATIO"][0] == pytest.approx(-10, abs=3e-3)
 
 
 def test_item_fields():

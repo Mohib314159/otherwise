@@ -1,9 +1,9 @@
-"""Server-side control reads (src/app/remote_s2.py): expression builder, offset
-handling, the 16-bit PNG code, window/grid rules and the zonal reduction.
+"""Server-side control reads (src/app/remote_s2.py): the index arithmetic, offset
+handling, window/grid rules and the zonal reduction. No network.
 
-No network. The titiler expression is numexpr, which parses with Python's own
-grammar, so evaluating it with numpy bound to the same names checks both the
-syntax and the arithmetic against the local path in s2.py.
+Until 2026-12 the arithmetic ran on the server as a titiler (numexpr) expression. That
+expression is kept here as the reference: numexpr parses with Python's own grammar, so
+evaluating it with numpy bound to the same names gives what the server returned.
 """
 import numpy as np
 import pytest
@@ -12,7 +12,38 @@ from shapely.geometry import box
 
 from src.app import remote_s2 as R
 from src.app.extract import Zones, labels_for, zone_means
-from src.app.s2 import CLEAR_MIN, SCL_CLEAR, _nd, reflectance
+from src.app.s2 import CLEAR_MIN, DN_OFFSET, SCL_CLEAR, _nd, needs_offset, reflectance
+
+API_EXPRESSION_LIMIT = 384        # characters; HTTP 400 above it (seen 2026-12-27)
+
+
+# --- the retired server expression -------------------------------------------
+
+def _old_expression(baseline, indices) -> str:
+    def dn(asset):
+        v, off = f"{asset}_b1", f"{DN_OFFSET:.1f}"
+        return f"where({v}>{off},{v}-{off},0.0)" if needs_offset(baseline) else f"({v}*1.0)"
+    clear = "(" + "|".join(f"(SCL_b1=={c})" for c in SCL_CLEAR) + ")"
+    parts = []
+    for i in indices:
+        a, b = (dn(x) for x in R.INDEX_BANDS[i])
+        val = f"floor((({a}-{b})/({a}+{b})+1.0)*{R.SCALE:.1f}+1.5)"
+        q = f"where({clear},where(({a}+{b})>0,{val},65534.0),65535.0)"
+        parts += [f"floor({q}/256.0)", f"{q}-floor({q}/256.0)*256.0"]
+    return ";".join(parts)
+
+
+def _old_server(bands, baseline, indices):
+    """Index values and clear flag as decoded from the old server's PNG."""
+    used = {k: bands[k] for k in R.assets_for(indices)}
+    masked = np.any([v == 0 for v in used.values()], axis=0)      # its nodata rule: 0 in every band
+    parts = [np.where(masked, 0, p) for p in _eval(_old_expression(baseline, indices), used)]
+    vals, clear = [], None
+    for hi, lo in zip(parts[::2], parts[1::2]):
+        q = hi.astype("uint8").astype(int) * 256 + lo.astype("uint8").astype(int)
+        clear = (q != 65535) & (q != 0)
+        vals.append(np.where((q >= 1) & (q <= 2 * R.SCALE + 1), (q - 1) / R.SCALE - 1.0, np.nan))
+    return vals, clear
 
 
 def _eval(expr: str, bands: dict) -> list[np.ndarray]:
@@ -39,13 +70,21 @@ def _local(bands, index, baseline):
 
 
 @pytest.mark.parametrize("baseline", ["05.10", "04.00", "03.01", "02.14", None, "junk"])
-@pytest.mark.parametrize("index", ["NDVI", "NDWI", "NBR"])
-def test_expression_matches_local_reflectance_and_index(baseline, index):
+@pytest.mark.parametrize("indices", [("NDVI", "NDWI"), ("NBR",), ("NDWI", "NBR")])
+def test_values_are_the_ones_the_server_expression_gave(baseline, indices):
     bands = _bands()
-    hi, lo = _eval(R.build_expression(baseline, (index,)), bands)
-    assert hi.min() >= 0 and hi.max() <= 255 and lo.min() >= 0 and lo.max() <= 255
-    assert np.all(hi == np.floor(hi)) and np.all(lo == np.floor(lo))
-    v, clear = R.decode_codes(hi.astype("uint8"), lo.astype("uint8"))
+    new, clear = R.index_from_dn({k: bands[k] for k in R.assets_for(indices)}, baseline, indices)
+    old, old_clear = _old_server(bands, baseline, indices)
+    assert np.array_equal(clear, old_clear)
+    for a, b in zip(new, old):
+        assert np.array_equal(a, b, equal_nan=True)
+
+
+@pytest.mark.parametrize("baseline", ["05.10", "03.01"])
+@pytest.mark.parametrize("index", ["NDVI", "NDWI", "NBR"])
+def test_values_match_the_local_read(baseline, index):
+    bands = {k: np.maximum(v, 1) for k, v in _bands().items()}       # DN 0 is the one agreed difference
+    (v,), clear = R.index_from_dn({k: bands[k] for k in R.assets_for((index,))}, baseline, (index,))
     ref, ref_clear = _local(bands, index, baseline)
     assert np.array_equal(clear, ref_clear)
     usable = ref_clear & np.isfinite(ref)
@@ -53,63 +92,66 @@ def test_expression_matches_local_reflectance_and_index(baseline, index):
     assert np.max(np.abs(v[usable] - ref[usable])) <= 0.5 / R.SCALE + 1e-6    # local path is float32
 
 
-def test_offset_only_from_baseline_04():
-    assert "1000.0" in R.band_term("B08", "04.00")
-    assert "1000.0" in R.band_term("B08", "05.11")
-    assert "1000.0" not in R.band_term("B08", "03.01")
-    assert "1000.0" not in R.band_term("B08", None)
+def _one(b04, b08, scl, baseline):
+    bands = {"B08": np.array([b08], "uint16"), "B04": np.array([b04], "uint16"), "SCL": np.array([scl], "uint16")}
+    (v,), clear = R.index_from_dn(bands, baseline, ("NDVI",))
+    return v[0], bool(clear[0])
 
 
-def test_offset_clips_at_zero_not_negative():
-    bands = {k: np.array([500, 1000, 1500], dtype="uint16") for k in ("B04", "B08")}
-    out = _eval(R.band_term("B08", "05.00"), bands)[0]
-    assert out.tolist() == [0.0, 0.0, 500.0]
+def test_offset_only_from_baseline_04_and_clipped_at_zero():
+    assert _one(1500, 3000, 4, "05.00")[0] == pytest.approx((2000 - 500) / 2500, abs=1e-4)
+    assert _one(1500, 3000, 4, "03.00")[0] == pytest.approx((3000 - 1500) / 4500, abs=1e-4)
+    assert _one(500, 3000, 4, "05.00")[0] == 1.0                     # 500 is below the offset: 0, not -500
 
 
-def test_offset_changes_the_index():
-    # the same DN give a different NDVI with and without the offset
-    bands = {"B04": np.array([1500], dtype="uint16"), "B08": np.array([3000], dtype="uint16"),
-             "SCL": np.array([4], dtype="uint8")}
-    hi, lo = _eval(R.build_expression("05.00", ("NDVI",)), bands)
-    v_off = R.decode_codes(hi.astype("uint8"), lo.astype("uint8"))[0][0]
-    hi, lo = _eval(R.build_expression("03.00", ("NDVI",)), bands)
-    v_raw = R.decode_codes(hi.astype("uint8"), lo.astype("uint8"))[0][0]
-    assert v_off == pytest.approx((2000 - 500) / 2500, abs=1e-4)
-    assert v_raw == pytest.approx((3000 - 1500) / 4500, abs=1e-4)
+def test_cloud_undefined_and_no_data_pixels():
+    v, clear = _one(1500, 3000, 9, "05.00")
+    assert np.isnan(v) and not clear                                 # cloud
+    v, clear = _one(900, 950, 4, "05.00")
+    assert np.isnan(v) and clear                                     # both below the offset: clear, no index
+    v, clear = _one(0, 3000, 4, "03.00")
+    assert np.isnan(v) and not clear                                 # DN 0 in any band is no data
 
 
-def test_codes_reserve_cloud_undefined_and_server_mask():
-    hi = np.array([255, 255, 0, 0, 250], dtype="uint8")
-    lo = np.array([255, 254, 0, 1, 0], dtype="uint8")
-    v, clear = R.decode_codes(hi, lo)
-    assert clear.tolist() == [False, True, False, True, True]
-    assert np.isnan(v[0]) and np.isnan(v[1]) and np.isnan(v[2])   # cloud, undefined, server-masked
-    assert v[3] == -1.0 and v[4] == pytest.approx((250 * 256 - 1) / R.SCALE - 1.0)
-    assert R.encode_value(-1.0) == 1 and R.encode_value(1.0) == 2 * R.SCALE + 1 < R.CODE_UNDEF
-
-
-def test_a_genuine_minus_one_is_not_confused_with_the_server_mask():
-    bands = {"B04": np.array([500], dtype="uint16"), "B08": np.array([0], dtype="uint16"),
-             "SCL": np.array([4], dtype="uint8")}
-    hi, lo = _eval(R.build_expression("02.14", ("NDVI",)), bands)
-    v, clear = R.decode_codes(hi.astype("uint8"), lo.astype("uint8"))
-    assert clear[0] and v[0] == -1.0
-
-
-def test_expression_limits_and_band_count():
-    assert R.build_expression("05.00", ("NDVI",)).count(";") == 1
-    assert R.build_expression("05.00", ("NDVI", "NBR")).count(";") == 3
+def test_requests_ask_for_raw_bands_and_never_send_an_expression():
+    assert R.assets_for(("NDVI", "NDWI")) == ["B08", "B04", "B03", "SCL"]
+    assert R.assets_for(("NBR",)) == ["B08", "B12", "SCL"]
     with pytest.raises(ValueError):
-        R.build_expression("05.00", ("NDVI", "NDWI", "NBR"))
-    p = R.request_params("X", 32630, "e", 4)
-    assert [v for k, v in p if k == "rescale"] == ["0,255"] * 4
+        R.assets_for(("NDVI", "NDWI", "NBR"))                        # five bands do not fit in a PNG
+    p = R.request_params(R.COLLECTION, "X", 32630, R.assets_for(("NBR",)))
+    assert [v for k, v in p if k == "assets"] == ["B08", "B12", "SCL"]
     assert ("dst_crs", "epsg:32630") in p and ("coord_crs", "epsg:32630") in p
-    assert ("resampling", "nearest") in p
+    assert ("resampling", "nearest") in p and ("asset_as_band", "true") in p
+    assert not any(k == "expression" for k, _ in p)
+    assert len(_old_expression("03.00", ("NBR",))) > API_EXPRESSION_LIMIT       # why it was retired
 
 
-def test_assets_referenced_are_the_ones_the_index_needs():
-    e = R.build_expression("05.00", ("NBR",))
-    assert "B08_b1" in e and "B12_b1" in e and "SCL_b1" in e and "B04_b1" not in e
+def _png(stack):
+    from rasterio.io import MemoryFile
+    with MemoryFile() as mf:
+        with mf.open(driver="PNG", count=stack.shape[0], height=stack.shape[1], width=stack.shape[2],
+                     dtype=stack.dtype) as ds:
+            ds.write(stack)
+        return mf.read()
+
+
+def test_fetch_scene_cells_reads_the_bands_in_the_order_it_asked_for(monkeypatch):
+    zones = Zones([box(0, 0, 800, 800)], 32630, (0.0, 0.0, 800.0, 800.0))
+    dn = {"B08": 3000, "B04": 1500, "B03": 2500, "SCL": 4}
+    seen = {}
+
+    def fake(url, params, timeout, retries):
+        seen["assets"] = [v for k, v in params if k == "assets"]
+        return _png(np.stack([np.full((20, 20), dn[a], "uint16") for a in seen["assets"]])), 1, [200]
+    monkeypatch.setattr(R, "get_bytes", fake)
+    item = {"id": "X", "properties": {"s2:processing_baseline": "05.00", "proj:epsg": 32630}, "assets": {}}
+    sc = R.fetch_scene_cells(item, 32630, zones.polygons, 40.0, index=("NDVI", "NDWI"), zones=zones)
+    assert sc.values["NDVI"][0] == pytest.approx(1500 / 2500, abs=1e-4)
+    assert sc.values["NDWI"][0] == pytest.approx((1500 - 2000) / 3500, abs=1e-4)
+    assert sc.clear_frac.tolist() == [1.0]
+    monkeypatch.setattr(R, "get_bytes", lambda *a, **k: (_png(np.zeros((4, 20, 20), "uint8")), 1, [200]))
+    with pytest.raises(R.RemoteError):                               # 8-bit data would be wrong, not just coarse
+        R.fetch_scene_cells(item, 32630, zones.polygons, 40.0, index=("NDVI", "NDWI"), zones=zones)
 
 
 def test_output_grid_matches_local_decimated_read_rounding():
