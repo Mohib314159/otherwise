@@ -1,7 +1,7 @@
 """Server-side Sentinel-1 RTC reads for the live profile's donor cells.
 
 This is the S1 counterpart of `remote_s2`. The PC data API (titiler) decodes
-the float32 gamma0 COGs and returns one small PNG per scene over the ring
+the float32 gamma0 COGs and returns one small image per scene over the ring
 window. The per-cell means are then taken locally, following the rules of
 `s1.process_scene` (the reference, not modified here):
 
@@ -12,16 +12,13 @@ window. The per-cell means are then taken locally, following the rules of
   * RATIO = VH_dB - VV_dB (difference of the dB cell means)
   * donor-only group: the scene is dropped when no cell reaches VALID_MIN
 
-Wire format. Linear power spans orders of magnitude, so each pixel is sent as
-dB on a fixed 16-bit scale (two uint8 PNG bands per polarisation):
-    code = floor((clip(dB, DB_MIN, DB_MAX) - DB_MIN) * SCALE + 0.5) + 1   valid
-    code = CODE_INVALID                       not > 0, or NaN
-    code = CODE_MASKED (0)                    the server's own nodata mask
-The step is 1/SCALE dB, about 0.002 dB, so a pixel's linear power is within
-0.023 % of the source. It is decoded back to linear before averaging, so the
-linear-then-dB order of the local path is kept. The server masks nodata
-(-32768) in either polarisation, and the local path treats those pixels as
-invalid too, so here the mask carries no deviation (unlike DN 0 for S2).
+Wire format. One float32 GeoTIFF with the two bands' raw linear power. Until 2026-12
+the server sent dB on a fixed 16-bit scale through an `expression`; the API now
+refuses expressions over 384 characters and ours was 1,011 (see remote_s2). The
+same rounding is applied here (step 1/SCALE dB, about 0.002 dB, so a pixel's linear
+power is within 0.023 % of the source), so values are the ones the expression gave.
+It is undone before averaging, which keeps the linear-then-dB order of the local
+path. Nodata (-32768) in either polarisation is invalid on both paths.
 
 Known deviation (measured, scripts/bench_remote_s1.py): when the window is
 clipped to the scene grid and window px / 4 is not integral, the server's
@@ -37,55 +34,26 @@ import time
 import numpy as np
 
 from .extract import Zones
-from .remote_s2 import (RemoteError, SceneCells, bbox_url, cell_labels, clip_bounds, decode_png,
-                        get_bytes, label_transform, output_grid)
+from .remote_s2 import (RemoteError, SceneCells, bbox_url, cell_labels, clip_bounds, decode_image,
+                        get_bytes, label_transform, output_grid, request_params)
 from .s1 import POLS, VALID_MIN, to_db
 
 COLLECTION = "sentinel-1-rtc"
 DB_MIN, DB_MAX = -80.0, 50.0
 SCALE = 64000.0 / (DB_MAX - DB_MIN)          # codes 1 .. 64001
-CODE_INVALID = 65535
-CODE_MASKED = 0
 ASSET = {"VV": "vv", "VH": "vh"}
 
 
-# --- expression builder (pure) ------------------------------------------------
+# --- the arithmetic (pure) -----------------------------------------------------
 
-def code_term(pol: str) -> str:
-    v = f"{ASSET[pol]}_b1"
-    db = f"(10.0*log10({v}))"
-    clipped = f"where({db}<{DB_MIN:.1f},{DB_MIN:.1f},where({db}>{DB_MAX:.1f},{DB_MAX:.1f},{db}))"
-    return f"where({v}>0,floor(({clipped}-({DB_MIN:.1f}))*{SCALE!r}+1.5),{CODE_INVALID:.1f})"
-
-
-def build_expression(pols=POLS) -> str:
-    """Two bands per polarisation: hi byte, lo byte of the code."""
-    parts = []
-    for p in pols:
-        q = code_term(p)
-        hi = f"floor({q}/256.0)"
-        parts += [hi, f"{q}-{hi}*256.0"]
-    return ";".join(parts)
-
-
-def encode_db(db):
-    """Reference encoder (what the server computes) for tests."""
-    return np.floor((np.clip(np.asarray(db, dtype="float64"), DB_MIN, DB_MAX) - DB_MIN) * SCALE + 0.5) + 1
-
-
-def decode_codes(hi: np.ndarray, lo: np.ndarray):
-    """(linear power float64, NaN where invalid; valid bool)."""
-    q = hi.astype(np.int32) * 256 + lo.astype(np.int32)
-    valid = (q >= 1) & (q <= int(round((DB_MAX - DB_MIN) * SCALE)) + 1)
-    db = np.where(valid, (q - 1) / SCALE + DB_MIN, np.nan)
-    return np.where(valid, 10.0 ** (db / 10.0), np.nan), valid
-
-
-def request_params(item_id: str, epsg: int, expression: str, n_bands: int):
-    return ([("collection", COLLECTION), ("item", item_id), ("expression", expression),
-             ("coord_crs", f"epsg:{epsg}"), ("dst_crs", f"epsg:{epsg}"),
-             ("resampling", "nearest"), ("return_mask", "false")]
-            + [("rescale", "0,255")] * n_bands)
+def power_from_raw(raw: np.ndarray):
+    """(linear power float64, NaN where invalid; valid bool) from raw gamma0."""
+    v = raw.astype("float64")
+    valid = np.isfinite(v) & (v > 0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        db = np.clip(10.0 * np.log10(np.where(valid, v, np.nan)), DB_MIN, DB_MAX)
+    db = np.floor((db - DB_MIN) * SCALE + 0.5) / SCALE + DB_MIN
+    return 10.0 ** (db / 10.0), valid
 
 
 def reduce_linear(lin: dict, valid: np.ndarray, labels: np.ndarray, n: int):
@@ -137,21 +105,18 @@ def fetch_scene_cells(item, area_epsg: int, cells: list, res_m: float = 40.0,
     if bounds is None:
         raise RemoteError("window is outside the scene's grid")
     w, h = output_grid(bounds, res_m, 10.0)
-    content, attempts, statuses = get_bytes(bbox_url(bounds, w, h, "png", base or PC_DATA),
-                                            request_params(item_id, epsg, build_expression(), 4),
+    content, attempts, statuses = get_bytes(bbox_url(bounds, w, h, "tif", base or PC_DATA),
+                                            request_params(COLLECTION, item_id, epsg, [ASSET[p] for p in POLS]),
                                             timeout=timeout, retries=retries)
     t_net = time.perf_counter() - t0
-    stack = decode_png(content)
-    if stack.shape != (4, h, w):
-        raise RemoteError(f"expected {(4, h, w)}, got {stack.shape}")
-    vv, ok_vv = decode_codes(stack[0], stack[1])
-    vh, ok_vh = decode_codes(stack[2], stack[3])
+    stack = decode_image(content)
+    if stack.shape != (len(POLS), h, w) or stack.dtype != np.float32:
+        raise RemoteError(f"expected float32 {(len(POLS), h, w)}, got {stack.dtype} {stack.shape}")
+    (vv, ok_vv), (vh, ok_vh) = (power_from_raw(stack[POLS.index(p)]) for p in ("VV", "VH"))
     labels = cell_labels(zones, label_transform(bounds, res_m), (h, w))
     values, vf, n_px = reduce_linear({"VV": vv, "VH": vh}, ok_vv & ok_vh, labels, len(zones.polygons))
     stats = {"wall_s": time.perf_counter() - t0, "net_s": t_net, "cpu_s": time.process_time() - c0,
-             "bytes": len(content), "attempts": attempts, "statuses": statuses, "shape": (h, w),
-             "clipped_px": int(np.sum((stack[0].astype(int) * 256 + stack[1] == 1)
-                                      | (stack[0].astype(int) * 256 + stack[1] == 64001)))}
+             "bytes": len(content), "attempts": attempts, "statuses": statuses, "shape": (h, w)}
     return SceneCells(item_id, values, vf, n_px, stats)
 
 
