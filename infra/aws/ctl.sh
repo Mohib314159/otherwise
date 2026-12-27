@@ -40,7 +40,7 @@ case "${1:-}" in
     [ -n "$(git branch -r --contains "$commit")" ] || { echo "$commit is not pushed; the server could not fetch it" >&2; exit 1; }
     a cloudformation deploy --stack-name $DATA --template-file infra/aws/storage.yaml --no-fail-on-empty-changeset
     a cloudformation deploy --stack-name $APP --template-file infra/aws/app.yaml --capabilities CAPABILITY_IAM \
-      --no-fail-on-empty-changeset --parameter-overrides "AppCommit=$commit" Servers=1 \
+      ${KEEP_FAILED:+--disable-rollback} --no-fail-on-empty-changeset --parameter-overrides "AppCommit=$commit" Servers=1 \
       "BucketName=$(out $DATA BucketName)" "LogGroupName=$(out $DATA LogGroupName)" ${INSTANCE_TYPE:+InstanceType=$INSTANCE_TYPE}
     ;;
   on)  need_free_plan

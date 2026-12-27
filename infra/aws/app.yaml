@@ -44,6 +44,7 @@ Parameters:
 
 Conditions:
   HasInbound: !Not [!Equals [!Ref AllowedCidr, ""]]
+  IsBurstable: !Equals [!Ref InstanceType, t3.small]
 
 Resources:
   # ---- network ----
@@ -186,6 +187,10 @@ Resources:
         ImageId: !Ref AmiId
         InstanceType: !Ref InstanceType
         IamInstanceProfile: {Arn: !GetAtt ServerProfile.Arn}
+        # A new t3 starts with no CPU credits, so in "standard" mode the image build would
+        # run at the 20% baseline. "unlimited" bills sustained use above the baseline per
+        # vCPU-hour; the daily switch-off bounds it. Ignored by the flex types.
+        CreditSpecification: !If [IsBurstable, {CpuCredits: unlimited}, !Ref AWS::NoValue]
         MetadataOptions:
           HttpTokens: required
           HttpPutResponseHopLimit: 2    # the app asks for its role credentials from inside a container
