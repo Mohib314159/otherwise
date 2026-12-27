@@ -20,6 +20,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -113,6 +114,12 @@ def science(result: dict) -> dict:
         r.pop(k, None)
     for g in (r.get("donors") or {}).get("groups") or []:
         g.pop("seconds", None)
+    # Two copies of one satellite pass are averaged, and the audit log names the one that
+    # finished downloading first as the original. Compare the pair, not who came first.
+    for rc in r.get("receipts") or []:
+        other = re.match(r"Same acquisition as (\S+) \(tile overlap\)", str(rc.get("detail")))
+        if rc.get("reason") == "duplicate" and other:
+            rc["scene_id"], rc["detail"] = sorted([rc["scene_id"], other.group(1)]), "merged pair"
     return r
 
 
