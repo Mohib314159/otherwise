@@ -206,16 +206,20 @@ python -m scripts.bench_deployment run --base https://otherwise-r1vd.onrender.co
 python -m scripts.bench_deployment compare docs/bench/aws/render-richmond.json docs/bench/aws/ec2-richmond.json
 ```
 
-Both runs of a pair start together, on servers with the same settings and the same code for reading satellite data, with no stored result and an empty satellite cache. Times are from submitting to "done", checked every 5 seconds. Raw numbers: `docs/bench/aws-2026-12-27.json`.
+Both runs of a pair start together, on servers with the same settings and the same code for reading satellite data, with no stored result and an empty satellite cache. Times are from submitting to "done", checked every 5 seconds. Raw numbers: `docs/bench/aws-2026-12-27.json`. Richmond on Render excludes 16 s spent queuing behind Austin. One run per area on each server, so these are single measurements, not averages of repeats.
 
 | Area | Render (0.1 CPU, 512 MB) | AWS `t3.small` (2 vCPU, 2 GB) | Speed-up | Verdict |
 |---|---|---|---|---|
 | Grünheide | 15 min 38 s | 3 min 10 s | 4.9x | REAL on both |
 | Austin | 10 min 42 s | 2 min 55 s | 3.7x | REAL on both |
+| Richmond | 13 min 34 s | 2 min 55 s | 4.6x | CANT_TELL on both |
+| **Mean** | **13 min 18 s** | **3 min 00 s** | **4.4x** | |
 
-**Are the results the same?** Same verdict and the same reasons. A few numbers differ (11 for Grünheide, 10 for Austin), all in about the 14th significant digit (largest relative difference 9e-14), which is ordinary rounding between different processors. Everything else is equal exactly, apart from times and dates. Two overlapping halves of one radar pass are averaged, and the audit log names whichever downloaded first as the original; the comparison treats such a pair as the same pair.
+**Are the results the same?** Same verdict and the same reasons. A few numbers differ (11 for Grünheide, 10 for Austin, 7 for Richmond), all in about the 14th significant digit (largest relative difference 9e-14), which is ordinary rounding between different processors. Everything else is equal exactly, apart from times and dates. Two overlapping halves of one radar pass are averaged, and the audit log names whichever downloaded first as the original; the comparison treats such a pair as the same pair.
 
-**Peak memory of the job on AWS:** 394 MB for Grünheide and 353 MB for Austin, from the `JobPeakMemoryMB` metric. Render's cannot be read from outside.
+**Peak memory of the job on AWS:** 394 MB for Grünheide, 353 MB for Austin and 418 MB for Richmond, from the `JobPeakMemoryMB` metric. Render's cannot be read from outside.
+
+**Same API.** 30 pages and routes that do not start a job were requested from both on 2026-12-27. 21 were byte-identical and the other 9 differ as expected: `/api/health` adds the S3 status, and the eight `/v/<id>` share pages contain the site's own address.
 
 **Before the data API fix.** The first attempt at Grünheide used the old code, when every control-area read was falling back to a slow local decode (see `DECISIONS.md`, 2026-12-27). Render stopped at its 40-minute limit, 56 of 225 images into the "sentinel-2 controls" stage. AWS finished that stage 1,131 s after submitting; the run was stopped by hand at about 25 minutes, in the last stage, to install the fix. That improvement came from the fix, not from AWS, so it is not part of the speed-up above.
 
