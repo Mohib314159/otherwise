@@ -47,6 +47,14 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
+          # A result is immutable even to a caller who ignores the app: the 16-character
+          # result JSON can only be created, never replaced.
+          - Sid: ResultsAreWriteOnce
+            Effect: Deny
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub "${RunsBucket.Arn}/runs/*/????????????????.json"
+            Condition: {"Null": {"s3:if-none-match": "true"}}
           - Sid: HttpsOnly
             Effect: Deny
             Principal: "*"

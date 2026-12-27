@@ -15,7 +15,9 @@ unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 export AWS_PAGER=""
 a() { aws --profile "$PROFILE" --region "$REGION" "$@"; }
 out() { a cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
-group() { out $APP GroupName; }
+# from the resource, not the stack output: outputs only exist once an operation has finished
+group() { a cloudformation describe-stack-resource --stack-name $APP --logical-resource-id Servers1 \
+  --query StackResourceDetail.PhysicalResourceId --output text; }
 # by tag, not by stack output: outputs only exist once the stack has finished, and a
 # server that is still building is the one you most want to look at
 server() { a ec2 describe-instances --filters Name=tag:app,Values=otherwise Name=instance-state-name,Values=running \
@@ -44,8 +46,11 @@ case "${1:-}" in
     [ -n "$(git branch -r --contains "$commit")" ] || { echo "$commit is not pushed; the server could not fetch it" >&2; exit 1; }
     a cloudformation deploy --stack-name $DATA --template-file infra/aws/storage.yaml --no-fail-on-empty-changeset
     a cloudformation deploy --stack-name $APP --template-file infra/aws/app.yaml --capabilities CAPABILITY_IAM \
-      ${KEEP_FAILED:+--disable-rollback} --no-fail-on-empty-changeset --parameter-overrides "AppCommit=$commit" Servers=1 \
-      "BucketName=$(out $DATA BucketName)" "LogGroupName=$(out $DATA LogGroupName)" ${INSTANCE_TYPE:+InstanceType=$INSTANCE_TYPE}
+      --no-fail-on-empty-changeset --parameter-overrides "AppCommit=$commit" Servers=1 \
+      "BucketName=$(out $DATA BucketName)" "LogGroupName=$(out $DATA LogGroupName)" ${INSTANCE_TYPE:+InstanceType=$INSTANCE_TYPE} \
+      "AmiId=$(a ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)"
+    # if it had been switched off, the stack leaves it off
+    a autoscaling set-desired-capacity --auto-scaling-group-name "$(group)" --desired-capacity 1
     ;;
   on)  need_free_plan
        a autoscaling set-desired-capacity --auto-scaling-group-name "$(group)" --desired-capacity 1
