@@ -2109,7 +2109,7 @@ old rounding step and the "DN 0 in any band is no data" rule are kept on purpose
 values are the ones the expression gave. Number of requests is unchanged.
 
 **Evidence.** Unit tests keep the old S2 expression as the reference: identical arrays.
-Against the local read on real scenes (Austin and one more showcase site):
+Against the local read on real scenes (Austin and Grünheide):
 24 S2 scenes, 5,442 cell values, max |diff| 2.5e-6, every keep/drop and CLEAR_MIN decision
 equal; 12 S1 scenes, 1,437 cells, max |diff| 0.00035 dB, every decision equal. CPU for the
 24 S2 scenes: 2.5 s against 105 s. For S1: 0.06 s a scene against 6.6 s.
