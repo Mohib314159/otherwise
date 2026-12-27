@@ -2092,3 +2092,61 @@ Correction to the 2026-10-01 entry: tropical weakness was put down to cloud
 leaving too few clear observations. The saved runs do not support that as the
 main reason (3 of 23 tropical events had under 20 clear pre-event periods; 11 of
 17 can't-tells were "interval too wide"). See `docs/DATA_QUALITY.md`.
+
+## 2026-12-27 — the data API started refusing our expressions; arithmetic moved here
+
+**What was wrong.** Live runs read their donor cells through the Planetary Computer data
+API with a server-side `expression`. The API now returns HTTP 400 for expressions over
+384 characters ("the expression is 2,073 characters long; the limit is 384"). Ours were
+568 to 2,073 (Sentinel-2) and 1,011 (Sentinel-1), so every donor scene fell back to the
+local read. The fallback is correct but silent, and costs about 10 s of CPU a scene
+instead of about 0.1 s. When the limit was introduced is not known. Render was on this
+path when it was found, during the AWS benchmark.
+
+**Decision.** Ask for the raw bands on the same grid (one PNG of uint16 DN for S2, one
+float32 GeoTIFF for S1) and do the arithmetic in `index_from_dn` / `power_from_raw`. The
+old rounding step and the "DN 0 in any band is no data" rule are kept on purpose, so
+values are the ones the expression gave. Number of requests is unchanged.
+
+**Evidence.** Unit tests keep the old S2 expression as the reference: identical arrays.
+Against the local read on real scenes (Austin and one more showcase site):
+24 S2 scenes, 5,442 cell values, max |diff| 2.5e-6, every keep/drop and CLEAR_MIN decision
+equal; 12 S1 scenes, 1,437 cells, max |diff| 0.00035 dB, every decision equal. CPU for the
+24 S2 scenes: 2.5 s against 105 s. For S1: 0.06 s a scene against 6.6 s.
+
+**Also.** A fallback is now logged once per reason, so the next API change shows up in
+the logs instead of as a slow run.
+
+## 2026-12-27 — optional S3 run storage (`src/app/runstore.py`)
+
+**Problem.** Results live on the server's disk, so a restart without a persistent disk
+breaks every permalink to a live run.
+
+**Decision.** The disk stays the working copy; S3 is a durable copy, on only when
+`APP_RUNS_S3_BUCKET` is set. A run is several files and S3 has no multi-file
+transaction, so the result JSON is uploaded last and acts as the commit marker, and is
+put in place last on restore. A stored run is never replaced: the app does not try, the
+write is conditional (`If-None-Match: *`), and the bucket policy refuses anything else.
+An S3 outage is a 503, never a 404, and never starts a second run of a stored id.
+
+**Not covered, on purpose.** Job progress, queue position and batch ids (in memory),
+a run in progress when the server dies, analyst annotations (`review.sqlite`, a database
+file that would need a different approach), and the satellite cache (can be re-fetched).
+
+**Alternatives.** A second EBS volume would survive the server but ties it to one
+availability zone and has to be reattached. A database would need a schema for what is
+already a self-contained file, and a server that costs money while idle.
+
+## 2026-12-27 — a separate AWS deployment (`infra/aws/`)
+
+- **Two stacks.** What must last (bucket, log group) is apart from what is disposable
+  (network, permissions, server), so replacing or deleting the server cannot touch results.
+- **EC2, not Lambda or Fargate.** A live run is minutes to tens of minutes in one process with progress in memory, and the existing image runs unchanged.
+- **Public subnet, no inbound rule.** The server needs to reach out; nothing needs to
+  reach in. A NAT gateway would cost more than the server. Shell access is through
+  Systems Manager, so there is no SSH port and no key.
+- **Auto Scaling group of one.** Replaces a dead server, and 0 means off. Never above 1
+  while job state is in memory. Switched off daily at 12:00 UTC as a cost limit.
+- **CPU credits "unlimited".** A new t3 has no credits, so "standard" would build the
+  image at the 20% baseline. Worst case is about $0.13 an hour in total, server flat out.
+- **The analysis settings are Render's**, so the two deployments run the same configuration.
