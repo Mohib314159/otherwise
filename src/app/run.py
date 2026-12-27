@@ -342,6 +342,8 @@ def run_verdict(area_geojson: dict, event_date: str, change_type: str = "other",
     }
     if save:
         os.makedirs(runs_dir, exist_ok=True)
-        with open(os.path.join(runs_dir, f"{rid}.json"), "w") as f:
+        path = os.path.join(runs_dir, f"{rid}.json")
+        with open(f"{path}.tmp", "w") as f:      # a killed process must not leave half a result
             json.dump(out, f)
+        os.replace(f"{path}.tmp", path)
     return out

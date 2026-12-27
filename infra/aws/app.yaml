@@ -1,0 +1,331 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Otherwise, disposable half: network, permissions and one EC2 server running the
+  existing Docker image. Nothing in this stack is worth keeping; results live in the
+  storage stack. No inbound port is open unless AllowedCidr is set.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  BucketName:
+    Type: String
+  LogGroupName:
+    Type: String
+  AppCommit:
+    Type: String
+    AllowedPattern: "[0-9a-f]{40}"
+    Description: Full git commit to build. A commit, not a branch, so a rebuild is the same code.
+  RepoUrl:
+    Type: String
+    Default: https://github.com/Mohib314159/otherwise.git
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, c7i-flex.large, m7i-flex.large]
+    Description: Only types marked free-tier-eligible for this account.
+  AllowedCidr:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$"
+    Description: One address (x.x.x.x/32) allowed to open the site over HTTP. Empty means no inbound access.
+  Servers:
+    Type: Number
+    Default: 1
+    AllowedValues: [0, 1]
+    Description: 0 switches the server off and stops its cost.
+  NightlyOffUtc:
+    Type: String
+    Default: "0 12 * * *"
+    Description: Cron (UTC) at which the server is switched off, so a forgotten server cannot run for days.
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: >-
+      Amazon Linux 2023 image, looked up by ctl.sh deploy. Not an SSM parameter type: those
+      re-resolve on every update, so opening the firewall could have replaced the server.
+
+Conditions:
+  HasInbound: !Not [!Equals [!Ref AllowedCidr, ""]]
+  IsBurstable: !Equals [!Ref InstanceType, t3.small]
+
+Resources:
+  # ---- network ----
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  Internet:
+    Type: AWS::EC2::InternetGateway
+  InternetAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Internet}
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-a"}]
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-b"}]
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc}
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetAttach
+    Properties: {RouteTableId: !Ref Routes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Internet}
+  RoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref SubnetA, RouteTableId: !Ref Routes}
+  RoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref SubnetB, RouteTableId: !Ref Routes}
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Gateway endpoints are free and keep S3 traffic on Amazon's network. A NAT gateway would cost more than the server.
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref Routes]
+
+  ServerSg:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        must: Never open port 22. Shell access is through Systems Manager, which needs no inbound port.
+    Properties:
+      GroupDescription: Otherwise server. No inbound unless one address is allowed.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress: !If
+        - HasInbound
+        - - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedCidr, Description: Site for one address}
+        - []
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Satellite data and AWS APIs}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Debian packages during the image build}
+
+  # ---- permissions ----
+  ServerRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The server gets short-lived credentials from this role, so no key is ever stored.
+        must: No delete action, no other bucket, no wildcard service access.
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: runs-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadAndWriteRuns
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${BucketName}/runs/*"
+              - Sid: LookUpRuns
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${BucketName}"
+                Condition: {StringLike: {s3:prefix: runs/*}}
+        - PolicyName: logs-and-metrics
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroupName}:*"
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"          # the namespace condition is the limit
+                Condition: {StringEquals: {cloudwatch:namespace: Otherwise}}
+        - PolicyName: systems-manager
+          # The parts of AmazonSSMManagedInstanceCore needed for a shell and Run Command,
+          # without its permission to read every Parameter Store value.
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssm:ListInstanceAssociations
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"          # as in AWS's own minimal Session Manager policy
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref ServerRole]}
+
+  # ---- server ----
+  ServerTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: {Arn: !GetAtt ServerProfile.Arn}
+        # A new t3 starts with no CPU credits, so in "standard" mode the image build would
+        # run at the 20% baseline. "unlimited" bills sustained use above the baseline per
+        # vCPU-hour; the daily switch-off bounds it. Ignored by the flex types.
+        CreditSpecification: !If [IsBurstable, {CpuCredits: unlimited}, !Ref AWS::NoValue]
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2    # the app asks for its role credentials from inside a container
+        NetworkInterfaces:
+          - {DeviceIndex: 0, AssociatePublicIpAddress: true, Groups: [!Ref ServerSg]}
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: {VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: !Ref AWS::StackName}, {Key: app, Value: otherwise}]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # Runs once, as root, on a new server. Log: /var/log/cloud-init-output.log
+            set -euxo pipefail
+            # on failure, wait for the log agent to ship the reason before the server is removed
+            finish() { rc=$?; [ $rc = 0 ] || sleep 20; /opt/aws/bin/cfn-signal -e $rc --stack ${AWS::StackName} --resource Servers1 --region ${AWS::Region} || true; }
+            dnf install -y -q aws-cfn-bootstrap
+            trap finish EXIT
+            dnf install -y -q docker git amazon-cloudwatch-agent
+            systemctl enable --now docker
+
+            # memory and disk, which EC2 does not report by itself, and this script's own log
+            cat > /opt/aws/amazon-cloudwatch-agent/etc/otherwise.json <<'JSON'
+            {"agent": {"metrics_collection_interval": 60, "omit_hostname": true},
+             "logs": {"logs_collected": {"files": {"collect_list": [
+                         {"file_path": "/var/log/cloud-init-output.log",
+                          "log_group_name": "${LogGroupName}", "log_stream_name": "{instance_id}-boot"}]}}},
+             "metrics": {"namespace": "Otherwise",
+                         "metrics_collected": {
+                           "mem": {"measurement": ["mem_used_percent"]},
+                           "disk": {"measurement": ["used_percent"], "resources": ["/"], "drop_device": true}}}}
+            JSON
+            /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+              -c file:/opt/aws/amazon-cloudwatch-agent/etc/otherwise.json
+
+            git init -q /opt/otherwise && cd /opt/otherwise
+            git fetch -q --depth 1 ${RepoUrl} ${AppCommit}
+            git checkout -q FETCH_HEAD
+            docker build --progress=plain --build-arg INSTALL_AWS=1 -t otherwise:${AppCommit} .
+
+            # The analysis settings are the ones in render.yaml, so both deployments run
+            # the same configuration. Only storage, region and metrics differ.
+            cat > /etc/otherwise.env <<'ENV'
+            APP_FETCH_WORKERS=8
+            APP_LIVE_FETCH_WORKERS=2
+            APP_GDAL_CACHEMAX_MB=32
+            APP_MAX_LIVE_JOBS=1
+            APP_JOB_TIMEOUT_S=2400
+            APP_AIR_ENABLED=0
+            APP_RUNS_S3_BUCKET=${BucketName}
+            APP_METRICS_NAMESPACE=Otherwise
+            AWS_DEFAULT_REGION=${AWS::Region}
+            ENV
+            token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+            id=$(curl -sf -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-id)
+            mkdir -p /srv/otherwise
+            docker run -d --name otherwise --restart unless-stopped --env-file /etc/otherwise.env \
+              -v /srv/otherwise:/data -p 80:7860 \
+              --cap-drop ALL --security-opt no-new-privileges \
+              --log-driver awslogs --log-opt awslogs-region=${AWS::Region} \
+              --log-opt awslogs-group=${LogGroupName} --log-opt awslogs-stream=$id \
+              --log-opt mode=non-blocking --log-opt max-buffer-size=4m \
+              otherwise:${AppCommit}
+            curl -sf --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1/api/health
+            # the site can be up while storage is not: ask S3 for something, from inside the container
+            docker exec otherwise python -c 'from src.app.runstore import get_store; get_store().restore("boot-check", "/tmp")'
+
+  Servers1:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [DefaultRoute, RoutesA, RoutesB, S3Endpoint]
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: >-
+          A group of one replaces a dead server by itself, and lets 0 mean "off". It is
+          not for scaling: jobs and progress live in one process's memory, so a second
+          server would not know about the first one's jobs.
+        must: Never set above 1 while job state is in memory.
+    CreationPolicy:
+      ResourceSignal: {Count: !Ref Servers, Timeout: PT20M}
+    UpdatePolicy:
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 0
+        MaxBatchSize: 1
+        WaitOnResourceSignals: true
+        PauseTime: PT20M
+        SuspendProcesses: [ScheduledActions]    # AWS refuses a rolling update while NightlyOff is attached
+      AutoScalingScheduledAction:
+        IgnoreUnmodifiedGroupSizeProperties: true    # an unrelated update must not turn a switched-off server on
+    Properties:
+      MinSize: "0"
+      MaxSize: "1"
+      DesiredCapacity: !Ref Servers
+      VPCZoneIdentifier: [!Ref SubnetA, !Ref SubnetB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ServerTemplate
+        Version: !GetAtt ServerTemplate.LatestVersionNumber
+      HealthCheckType: EC2
+      HealthCheckGracePeriod: 600
+
+  NightlyOff:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: !Ref Servers1
+      DesiredCapacity: 0
+      MinSize: 0
+      MaxSize: 1
+      Recurrence: !Ref NightlyOffUtc
+
+  # ---- alarms ----
+  JobFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A live analysis failed. Search the app log group for job_finished.
+      Namespace: Otherwise
+      MetricName: JobsFailed
+      Dimensions: [{Name: Service, Value: otherwise}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  StoreFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A finished result could not be saved to S3. It is retried, but would be lost if the server went first.
+      Namespace: Otherwise
+      MetricName: StoreFailures
+      Dimensions: [{Name: Service, Value: otherwise}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  VpcId: {Value: !Ref Vpc}
+  SecurityGroupId: {Value: !Ref ServerSg}
+  RoleName: {Value: !Ref ServerRole}
+  GroupName: {Value: !Ref Servers1}

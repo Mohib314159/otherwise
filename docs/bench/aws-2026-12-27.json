@@ -1,0 +1,335 @@
+{
+ "date": "2026-12-27",
+ "note": "Same code for the data reads and the same settings on both. Both started together, no stored result, empty satellite cache on each. wall_s is submit to done as seen by a client polling every 5 s; server_run_s is the server's own timer. Render's Richmond run waited queued_s for the Austin run to finish its images; docs/AWS.md subtracts that wait.",
+ "runs": [
+  {
+   "case": "grunheide",
+   "run_id": "69d614750666a947",
+   "render": {
+    "submitted_at": "2026-12-27T04:12:53Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 938.0,
+    "server_run_s": 905.4,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 2.0
+     },
+     {
+      "stage": "search",
+      "at_s": 12.7
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 23.7
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 191.1
+     },
+     {
+      "stage": "covariates",
+      "at_s": 360.4
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 448.0
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 610.3
+     },
+     {
+      "stage": "VH: fitting",
+      "at_s": 740.8
+     },
+     {
+      "stage": "VH: placebo",
+      "at_s": 836.7
+     },
+     {
+      "stage": "imagery",
+      "at_s": 916.5
+     },
+     {
+      "stage": "done",
+      "at_s": 938.0
+     }
+    ],
+    "verdict": "REAL",
+    "queued_s": 0
+   },
+   "ec2_t3_small": {
+    "submitted_at": "2026-12-27T04:12:52Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 189.8,
+    "server_run_s": 180.1,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.5
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 5.6
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 36.3
+     },
+     {
+      "stage": "covariates",
+      "at_s": 67.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 82.4
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 154.0
+     },
+     {
+      "stage": "imagery",
+      "at_s": 184.7
+     },
+     {
+      "stage": "done",
+      "at_s": 189.8
+     }
+    ],
+    "verdict": "REAL",
+    "job_peak_memory_mb": 394.4
+   },
+   "differences": {
+    "count": 11,
+    "non_numeric": 0,
+    "largest_relative": 6.444554503091703e-14
+   }
+  },
+  {
+   "case": "austin",
+   "run_id": "64ad9580bb17aebe",
+   "render": {
+    "submitted_at": "2026-12-27T04:28:34Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 641.5,
+    "server_run_s": 612.4,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.8
+     },
+     {
+      "stage": "fetch",
+      "at_s": 6.1
+     },
+     {
+      "stage": "search",
+      "at_s": 11.7
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 17.0
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 256.5
+     },
+     {
+      "stage": "covariates",
+      "at_s": 320.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 330.5
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 555.9
+     },
+     {
+      "stage": "NDVI: placebo",
+      "at_s": 614.9
+     },
+     {
+      "stage": "imagery",
+      "at_s": 620.4
+     },
+     {
+      "stage": "done",
+      "at_s": 641.5
+     }
+    ],
+    "verdict": "REAL",
+    "queued_s": 0
+   },
+   "ec2_t3_small": {
+    "submitted_at": "2026-12-27T04:28:33Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 175.1,
+    "server_run_s": 165.1,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.5
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 5.7
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 46.7
+     },
+     {
+      "stage": "covariates",
+      "at_s": 57.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 62.1
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 154.6
+     },
+     {
+      "stage": "imagery",
+      "at_s": 170.0
+     },
+     {
+      "stage": "done",
+      "at_s": 175.1
+     }
+    ],
+    "verdict": "REAL",
+    "job_peak_memory_mb": 353.3
+   },
+   "differences": {
+    "count": 10,
+    "non_numeric": 0,
+    "largest_relative": 8.779361870859272e-14
+   }
+  },
+  {
+   "case": "richmond",
+   "run_id": "45099c246d9a3e2a",
+   "render": {
+    "submitted_at": "2026-12-27T04:39:02Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 829.5,
+    "server_run_s": 796.4,
+    "stages": [
+     {
+      "stage": "queued",
+      "at_s": 0.4
+     },
+     {
+      "stage": "starting",
+      "at_s": 16.2
+     },
+     {
+      "stage": "search",
+      "at_s": 21.7
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 26.9
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 176.3
+     },
+     {
+      "stage": "covariates",
+      "at_s": 304.0
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 389.8
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 567.8
+     },
+     {
+      "stage": "NDVI: placebo",
+      "at_s": 696.8
+     },
+     {
+      "stage": "VH: fitting",
+      "at_s": 702.4
+     },
+     {
+      "stage": "VH: placebo",
+      "at_s": 757.8
+     },
+     {
+      "stage": "imagery",
+      "at_s": 818.2
+     },
+     {
+      "stage": "done",
+      "at_s": 829.5
+     }
+    ],
+    "verdict": "CANT_TELL",
+    "queued_s": 15.8
+   },
+   "ec2_t3_small": {
+    "submitted_at": "2026-12-27T04:39:02Z",
+    "status": "done",
+    "error": null,
+    "wall_s": 175.0,
+    "server_run_s": 168.2,
+    "stages": [
+     {
+      "stage": "starting",
+      "at_s": 0.3
+     },
+     {
+      "stage": "sentinel-2",
+      "at_s": 5.5
+     },
+     {
+      "stage": "sentinel-1",
+      "at_s": 31.1
+     },
+     {
+      "stage": "covariates",
+      "at_s": 51.7
+     },
+     {
+      "stage": "sentinel-2 controls",
+      "at_s": 67.1
+     },
+     {
+      "stage": "sentinel-1 controls",
+      "at_s": 139.0
+     },
+     {
+      "stage": "imagery",
+      "at_s": 169.8
+     },
+     {
+      "stage": "done",
+      "at_s": 175.0
+     }
+    ],
+    "verdict": "CANT_TELL",
+    "job_peak_memory_mb": 418.2
+   },
+   "differences": {
+    "count": 7,
+    "non_numeric": 0,
+    "largest_relative": 3.7095853321468306e-14
+   }
+  }
+ ]
+}

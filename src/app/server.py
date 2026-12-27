@@ -28,6 +28,8 @@ from .report import (SIGNAL_LABEL, render_report, fmt_p, fmt_signal,
                      interval_str as report_interval)
 from .review import router as review_router
 from .ids import RUNS_DIR, run_id
+from .runstore import StoreUnavailable, get_store
+from . import metrics
 from .air.cases import AIR_CASES
 
 # The web process stays import-light: nothing above loads numpy, shapely, pyproj,
@@ -71,6 +73,15 @@ _lock = threading.Lock()
 _sem = threading.Semaphore(MAX_LIVE_JOBS)
 
 
+@app.on_event("startup")
+def _store_unsaved_runs():
+    """With S3 storage on, upload results an earlier process finished but did not store."""
+    store = get_store()
+    if store is not None:
+        threading.Thread(target=store.backfill, args=(RUNS_DIR,), daemon=True,
+                         name="runstore-backfill").start()
+
+
 class RunRequest(BaseModel):
     # `domain` is additive: old land clients need not send it and keep the exact
     # same request/ID path as before. Air uses a pre-registered case rather than
@@ -97,11 +108,28 @@ def fetch_case_boundary(case, http=None):
     return _fetch(case, http if http is not None else CachedHTTP())
 
 
-def _find_run(rid: str) -> str | None:
+def _local_run(rid: str) -> str | None:
+    """Path of a run's JSON if it is on this disk."""
     for d in (RUNS_DIR, SHOWCASE_DIR):
         p = os.path.join(d, f"{rid}.json")
         if os.path.exists(p):
             return p
+    return None
+
+
+def _find_run(rid: str) -> str | None:
+    """Path of a run's JSON. With S3 storage on, a run missing from this disk is
+    brought back first; a storage outage is a 503, never a false "no such run"."""
+    p = _local_run(rid)
+    if p:
+        return p
+    store = get_store()
+    if store is not None:
+        try:
+            if store.restore(rid, RUNS_DIR):
+                return os.path.join(RUNS_DIR, f"{rid}.json")
+        except StoreUnavailable:
+            raise HTTPException(503, "Saved results can't be reached right now. Try again shortly.")
     return None
 
 
@@ -193,6 +221,7 @@ def _worker(job_id: str, req: RunRequest):
         hard_deadline = time.monotonic() + JOB_TIMEOUT_S + JOB_KILL_GRACE_S
         result = None
         timed_out = False
+        peak_mb = None
 
         def handle(msg):
             nonlocal result
@@ -210,6 +239,8 @@ def _worker(job_id: str, req: RunRequest):
                                name=f"otherwise-job-{job_id}")
             proc.start()
             while result is None:
+                if metrics.enabled():
+                    peak_mb = metrics.peak_rss_mb(proc.pid) or peak_mb
                 try:
                     handle(q.get(timeout=JOB_POLL_S))
                     continue
@@ -242,6 +273,21 @@ def _worker(job_id: str, req: RunRequest):
             if q is not None:
                 q.close()
 
+        # Store before reporting "done", so a finished job is a durable one. A failed
+        # upload does not fail the run: it is on this disk and is retried.
+        # A job that failed after its verdict was written (e.g. while making thumbnails)
+        # still has a working permalink, so it is stored too.
+        stored = None
+        finished = result[1] if result is not None and result[0] == "done" else job.get("rid")
+        if finished and os.path.exists(os.path.join(RUNS_DIR, f"{finished}.json")):
+            try:
+                store = get_store()
+                if store is not None:
+                    stored = store.publish(finished, RUNS_DIR)
+            except Exception:                    # never leave a finished job "running"
+                traceback.print_exc()
+                stored = False
+
         if timed_out:
             job.update(status="error", error=timeout_message(JOB_TIMEOUT_S), stage="error")
         elif result is None:
@@ -250,6 +296,9 @@ def _worker(job_id: str, req: RunRequest):
             job.update(status="done", run_id=result[1], stage="done", done=1, total=1)
         else:
             job.update(status="error", error=str(result[1])[:300], stage="error")
+        metrics.job_finished(ok=job["status"] == "done", seconds=time.time() - job["started"],
+                             peak_mb=peak_mb, stored=stored, job_id=job_id, run_id=job.get("rid"),
+                             profile=LIVE_PROFILE, error=job.get("error"))
 
 
 @app.post("/api/run")
@@ -279,7 +328,7 @@ def submit(req: RunRequest):
         rid = run_id(req.geojson, req.event_date, req.change_type, int(min(max(req.post_months or 12, 1), 18)))
     else:
         raise HTTPException(400, "Unknown analysis domain")
-    if _find_run(rid):
+    if _find_run(rid):                     # a storage outage must not start a second run of a stored id
         return {"run_id": rid, "done": True}
     if not LIVE_RUNS_ENABLED:
         raise HTTPException(503, "Live runs are switched off on this deployment; the showcase examples still work.")
@@ -312,6 +361,7 @@ def get_run(rid: str):
 
 @app.get("/api/runs/{rid}/frames")
 def get_frames(rid: str):
+    _find_run(rid)                         # brings the run's files back if they are only in S3
     for d in (RUNS_DIR, SHOWCASE_DIR):
         p = os.path.join(d, f"{rid}_frames.json")
         if os.path.exists(p):
@@ -325,6 +375,7 @@ def get_thumb(rid: str, tag: str):
     if tag not in ("before", "after", "change", "changeoverlay") \
             and not _re.fullmatch(r"t\d{1,2}|ctl\d_(before|after)", tag):
         raise HTTPException(404)
+    _find_run(rid)                         # brings the run's files back if they are only in S3
     for d in (RUNS_DIR, SHOWCASE_DIR):
         p = os.path.join(d, f"{rid}_{tag}.png")
         if os.path.exists(p):
@@ -350,7 +401,7 @@ def _listed_showcase_index() -> list[dict]:
 def showcase():
     out = []
     for entry in _listed_showcase_index():
-        p = _find_run(entry["id"])
+        p = _local_run(entry["id"])
         if not p:
             continue
         r = json.load(open(p))
@@ -422,7 +473,9 @@ def air_validation():
 def health():
     running = sum(1 for j in _jobs.values() if j["status"] == "running")
     queued = sum(1 for j in _jobs.values() if j["status"] == "queued")
-    return {"ok": True, "live_runs": LIVE_RUNS_ENABLED, "live_profile": LIVE_PROFILE,
+    store = get_store()
+    extra = {} if store is None else {"run_storage": {"kind": store.kind, "pending_uploads": store.pending()}}
+    return {"ok": True, **extra, "live_runs": LIVE_RUNS_ENABLED, "live_profile": LIVE_PROFILE,
             "air_pollution": AIR_ENABLED, "air_cases": len(AIR_CASES) if AIR_ENABLED else 0,
             "max_live_jobs": MAX_LIVE_JOBS, "job_timeout_s": JOB_TIMEOUT_S,
             "running": running, "queued": queued}
@@ -617,7 +670,7 @@ def _batch_item_status(item: dict) -> dict:
     if it.get("error"):
         it["status"] = "error"
         return it
-    if it.get("done") or (it.get("run_id") and _find_run(it["run_id"])):
+    if it.get("done") or (it.get("run_id") and _local_run(it["run_id"])):
         it["status"], it["done"] = "done", True
         return it
     job = _jobs.get(it.get("job_id")) if it.get("job_id") else None

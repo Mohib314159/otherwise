@@ -136,8 +136,7 @@ def run_site(site_id, n, prov, workers_list):
              "statuses_non200": sorted({str(x) for s in st for x in s["statuses"] if x != 200}),
              "req_s_median": float(np.median([s["net_s"] for s in st])) if st else None,
              "req_s_max": float(max(s["net_s"] for s in st)) if st else None,
-             "bytes_median": float(np.median([s["bytes"] for s in st])) if st else None,
-             "clipped_px_total": int(sum(s["clipped_px"] for s in st))}
+             "bytes_median": float(np.median([s["bytes"] for s in st])) if st else None}
         info["remote"][str(w)] = e
         print("remote", json.dumps(e), flush=True)
         if first is None:

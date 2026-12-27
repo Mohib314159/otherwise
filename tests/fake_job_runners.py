@@ -51,3 +51,17 @@ def checkpoint_forever(req, progress, *, runs_dir, profile):
             f.write("x")
         progress("sentinel-2", i, 100)
     raise AssertionError("should have been cancelled")
+
+
+def store_run(req, progress, *, runs_dir, profile):
+    """A finished run with one sidecar, for the parent to copy to storage."""
+    for name, body in (("fake-stored.json", b"{}"), ("fake-stored_before.png", b"IEND\xaeB`\x82")):
+        with open(os.path.join(runs_dir, name), "wb") as f:
+            f.write(body)
+    return "fake-stored"
+
+
+def store_run_then_fail(req, progress, *, runs_dir, profile):
+    """The verdict is on disk, then making the images breaks."""
+    store_run(req, progress, runs_dir=runs_dir, profile=profile)
+    raise RuntimeError("thumbnails broke")
